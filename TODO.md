@@ -1,22 +1,37 @@
 # Universal GNSS — TODO
 
-ESP32 resource lifecycle refactor: **PARTIAL / HARDWARE_REQUIRED**, paused on
-`perf/esp32-resource-lifecycle`. Router retirement, cooperative execution, a private
-PSRAM arena and scoped Xtensa recovery are implemented. Physical input-arena OOM
-cleanup/retry passes on its recorded baseline. CPU A is retained; PSRAM radio
-payload and conservative Wi-Fi B become S3 defaults after matched comparisons.
-The UART-in-Flash FIFO failure is reproduced; IRAM correction passes 81 writes.
-Latest nominal load: 902/902 C3 frames, 60/60 HTTPS requests, minimum sampled
-internal free126667 B / largest34816 B. Admission guards are unchanged; the
-indicative150 KiB loaded goal remains unmet. Final software snapshot passes112
-native sanitizer tests and pinned-SDK/QEMU/reproducibility; it is not the installed
-comparator. The100-transition series remains incomplete (42 transitions then
-three MAC failures, UART clean); recovery11/11 is a separate bounded result.
-Cancellation/bursts, final-source hardware recovery and full acceptance remain
-open. Configuration restored, benches stopped, USB free for the pause.
-[Current evidence](docs/analysis/ESP32_RESOURCE_LIFECYCLE.md).
-No historical completion counter changes. Generic ESP32 preservation is indexed
-in the retained engineering checkpoint; independent extraction is deferred.
+### ESP32 Resource Lifecycle
+
+SRAM/PSRAM optimization is complete in the qualified Ethernet scope. On the normal
+S3 application, 50 cycles and 100 transitions passed on one boot with 150/150
+RTCM frames on each of six outputs and stable sampled heap margins. After TCP
+saturation, the corrected scenario passed endpoint retirement and delivered
+800/800 fresh frames on each output at 20 frames/s for 40 s, with 60/60 HTTPS
+responses. Sampled SRAM reached a low of 179 015 B (174.8 KiB) and a largest
+block of 77 824 B (76 KiB). The 96/32 and 48/16 KiB guards remain in effect.
+[Ethernet cycles](docs/analysis/ESP32_RESOURCE_LIFECYCLE_MEMORY_PROTOCOL.md#série-autonome-après-redémarrage-du-pc) ·
+[TCP recovery](docs/analysis/ESP32_RESOURCE_LIFECYCLE_TCP_RECOVERY.md#résultat-unique-avec-le-banc-corrigé).
+
+The isolated 64 KiB OOM diagnostic passed all seven criteria with 43/43 recovery
+frames. Header and helper cancellation passed in their respective scenarios.
+The original S3 application and user configuration were verified after restoration.
+[OOM evidence](docs/analysis/ESP32_RESOURCE_LIFECYCLE_OOM_INSTRUMENTATION.md#résultat-physique-du-28-novembre-2026).
+
+Overall Resource Lifecycle qualification remains **PARTIAL / HARDWARE_REQUIRED**.
+Open items are sustained overload at 100 frames/s (FAIL on source TCP timeout),
+retention and fragmentation across repeated overloads, and full-load coexistence
+with UART and ESP-NOW. Historical mixed-network transitions failed with MAC
+errors, and the historical burst failed with TCP timeout. The FIFO overflow was
+intermittent and its cause remains undetermined. The first independent TCP
+recovery remains unqualified. The separate C3 recovery check closed after
+verifying 103 fresh frames, with 128 transmission failures in its wider window
+still open. Preserve these verdicts and the undetermined reset cause.
+[Historical qualifications](docs/analysis/ESP32_RESOURCE_LIFECYCLE_QUALIFICATION_20261121.md) ·
+[FIFO results](docs/analysis/ESP32_RESOURCE_LIFECYCLE_RESUME_20261121.md) ·
+[C3 verification](docs/analysis/ESP32_RESOURCE_LIFECYCLE_PREFLIGHT_20261124.md).
+
+This campaign is closed. Release, roadmap and audit counters are preserved.
+Generic ESP32 evidence remains indexed for later extraction.
 
 ## Active ESP32 functional exercises — planned scope, outside historical counters
 
