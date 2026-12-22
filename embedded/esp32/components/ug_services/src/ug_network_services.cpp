@@ -15,6 +15,7 @@
 #include "ug_gateway_service.hpp"
 #include "ug_io_execution.hpp"
 #include "ug_network_allocation.hpp"
+#include "ug_network_oom_diagnostics.hpp"
 #include "ug_network_stack.hpp"
 #include "ug_s3_execution_policy.h"
 #if CONFIG_IDF_TARGET_ESP32S3 && UG_NETWORK_STACK_PSRAM
@@ -744,6 +745,9 @@ esp_err_t StartNetworkServices()
     lifecycle_started = false;
     return ESP_ERR_NO_MEM;
   }
+#if UG_NETWORK_ALLOCATION_TEST
+  InitializeNetworkOomDiagnostics();
+#endif
 #if !UG_NETWORK_COOPERATIVE
   for (std::size_t i = 0; i < network_workers.size(); ++i)
     network_workers[i].index = i;

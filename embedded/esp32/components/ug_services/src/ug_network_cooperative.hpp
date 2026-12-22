@@ -31,6 +31,10 @@ struct CooperativeEndpoint
   BlockingOperation operation{BlockingOperation::kTick};
   std::int32_t error{};
   bool configured{}, caster_started{}, retiring{};
+#if UG_NETWORK_ALLOCATION_TEST
+  std::uint64_t diagnostic_withdrawal{}, diagnostic_ack{};
+  bool diagnostic_exposed{};
+#endif
 };
 struct CooperativeControl
 {
@@ -63,6 +67,9 @@ void CloseEndpoint(CooperativeEndpoint& e)
   if (e.index && !e.retiring)
   {
     e.withdrawal = WithdrawCorrectionDestination(e.index);
+#if UG_NETWORK_ALLOCATION_TEST
+    e.diagnostic_withdrawal = e.withdrawal;
+#endif
     e.retiring = true;
   }
 }
@@ -81,12 +88,23 @@ bool Retired(CooperativeEndpoint& e)
   else if (e.index == 6 && caster_box.queue)
     xQueueReset(caster_box.queue);
 #endif
+#if UG_NETWORK_ALLOCATION_TEST
+  e.diagnostic_ack = e.withdrawal;  // Existing exact-ticket confirmation above, after queue reset.
+#endif
   e.retiring = false;
   e.withdrawal = 0;
   return true;
 }
+#if UG_NETWORK_ALLOCATION_TEST
+void EndpointFailure(CooperativeEndpoint& e, std::int32_t error, bool caught_bad_alloc = false)
+#else
 void EndpointFailure(CooperativeEndpoint& e, std::int32_t error)
+#endif
 {
+#if UG_NETWORK_ALLOCATION_TEST
+  const auto diagnostic_begin = esp_timer_get_time();
+  const auto diagnostic_source = upstream_generation.load();
+#endif
   CloseEndpoint(e);
   if (error == ESP_ERR_NO_MEM && e.index == 0 && input_owner)
   {
@@ -100,6 +118,14 @@ void EndpointFailure(CooperativeEndpoint& e, std::int32_t error)
     mbedtls_platform_zeroize(input_owner, sizeof(*input_owner));
     heap_caps_free(input_owner);
     input_owner = nullptr;
+#if UG_NETWORK_ALLOCATION_TEST
+    RecordNetworkOomCleanup(e.revision,
+                            e.link,
+                            diagnostic_source,
+                            diagnostic_begin,
+                            caught_bad_alloc,
+                            input_owner == nullptr);
+#endif
   }
   e.retry_ns = Now() + 1000000000LL;
   ObserveService(EndpointService(e.index), ServiceState::kFailed, error);
@@ -156,6 +182,10 @@ bool ConfigureEndpoint(CooperativeEndpoint& e)
                          true))
       return false;
     SetCorrectionDestination(e.index, Outbox::Enqueue, &box);
+#if UG_NETWORK_ALLOCATION_TEST
+    e.diagnostic_exposed = true;
+    e.diagnostic_withdrawal = e.diagnostic_ack = 0;
+#endif
   }
 #if UG_SERVICE_CASTER
   else if (e.index == 6)
@@ -486,7 +516,13 @@ void CooperativeTurn(std::size_t index)
     return;
   }
   if (index == 6 && e.caster_started && returned && e.operation == BlockingOperation::kCasterStart)
+  {
     SetCorrectionDestination(6, Outbox::Enqueue, &caster_box);
+#if UG_NETWORK_ALLOCATION_TEST
+    e.diagnostic_exposed = true;
+    e.diagnostic_withdrawal = e.diagnostic_ack = 0;
+#endif
+  }
   bool blocking = false;
   // Use one time for the due decision and Tick. Crossing a backoff deadline
   // between two clock reads must not accidentally start Open on the I/O owner.
@@ -548,7 +584,11 @@ __attribute__((noinline)) void GuardedCooperativeTurn(std::size_t index)
     std::printf("UG_MEM owner_catch=%u kind=bad_alloc\n", unsigned(index));
 #endif
     if (cooperative_slots[index].endpoint)
+#if UG_NETWORK_ALLOCATION_TEST
+      EndpointFailure(*cooperative_slots[index].endpoint, ESP_ERR_NO_MEM, true);
+#else
       EndpointFailure(*cooperative_slots[index].endpoint, ESP_ERR_NO_MEM);
+#endif
   }
   catch (...)
   {
@@ -559,6 +599,53 @@ __attribute__((noinline)) void GuardedCooperativeTurn(std::size_t index)
       EndpointFailure(*cooperative_slots[index].endpoint, ESP_FAIL);
   }
 }
+#if UG_NETWORK_ALLOCATION_TEST
+void CheckNetworkOomQuiescence()
+{
+  const auto request = PendingNetworkOomIntegrity();
+  if (!request.id)
+    return;
+  NetworkOomQuiescence before;
+  const auto config = Configuration();
+  before.revision = config->revision;
+  before.link = network_generation.load();
+  before.explicitly_off = !config->upstream_enabled && !config->caster_enabled &&
+                          std::none_of(config->publishers.begin(),
+                                       config->publishers.end(),
+                                       [](const auto& publisher) { return publisher.enabled; });
+  before.helper_idle = !helper_live.load(std::memory_order_acquire);
+  for (std::size_t i = 0; i < cooperative_slots.size(); ++i)
+  {
+    const auto& slot = cooperative_slots[i];
+    if (slot.job.state() != ExclusiveJob::State::kOwner)
+      continue;  // Never inspect helper-owned payload.
+    before.jobs_owned |= 1u << i;
+    const auto* e = slot.endpoint;
+    if (!e ||
+        (!e->configured && !e->retiring && !e->pending.active && !e->caster_started && !e->health))
+      before.closed |= 1u << i;
+    if (e)
+    {
+      if (e->diagnostic_exposed)
+        before.exposed |= 1u << i;
+      before.withdrawal[i] = e->diagnostic_withdrawal;
+      before.acknowledged[i] = e->diagnostic_ack;
+    }
+  }
+  if (!BeginNetworkOomIntegrity(request, before))
+    return;
+  // Same exclusive I/O executor, between turns. No helper owns an endpoint.
+  // These are requested diagnostic walks, not a new wait/lease or retry policy.
+  const bool sdk = heap_caps_check_integrity_all(false);
+  const bool arena = CheckNetworkArenaIntegrity();
+  FinishNetworkOomIntegrity(request,
+                            Configuration()->revision == before.revision &&
+                                network_generation.load() == before.link,
+                            sdk,
+                            arena);
+}
+#endif
+
 void NetworkLifecycle(void*)
 {
 #if defined(ESP_PLATFORM)
@@ -579,6 +666,9 @@ void NetworkLifecycle(void*)
       if (control.job.state() == ExclusiveJob::State::kRequested && !helper_live.load() &&
           !EnsureHelper() && control.job.CancelPending())
         EndpointFailure(*control.endpoint, ESP_ERR_NO_MEM);
+#if UG_NETWORK_ALLOCATION_TEST
+    CheckNetworkOomQuiescence();
+#endif
     manager.Progress();
     vTaskDelay(FiniteWaitTicks(1, configTICK_RATE_HZ));
   }

@@ -447,3 +447,15 @@ foreach(profile IN ITEMS 0 1 2 c3)
     endif()
     add_test(NAME embedded_execution_policy_${profile} COMMAND test_execution_policy_${profile})
 endforeach()
+
+# Same cooperative implementation, with fault-only POD instrumentation enabled.
+add_executable(test_network_oom test_network_cooperative.cpp
+    ../../components/ug_network/src/ug_network_oom_diagnostics.cpp)
+target_include_directories(test_network_oom PRIVATE network_lifecycle_stubs routing_stubs
+    ../../components/ug_services/include ../../components/ug_platform/include
+    ../../components/ug_supervisor/include ../../components/ug_gateway_service/include
+    ../../components/ug_settings/include idf_stubs)
+target_compile_definitions(test_network_oom PRIVATE UG_NETWORK_ALLOCATION_TEST=1)
+target_compile_options(test_network_oom PRIVATE -UNDEBUG)
+target_link_libraries(test_network_oom PRIVATE ug_embedded_ntrip)
+add_test(NAME embedded_network_oom_evidence COMMAND test_network_oom)

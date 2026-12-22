@@ -15,6 +15,7 @@
 #include "freertos/task.h"
 #include "ug_configuration.hpp"
 #include "ug_network_allocation.hpp"
+#include "ug_network_oom_diagnostics.hpp"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -203,14 +204,82 @@ void PrintMemoryDiagnostics()
                 m.psram_low);
   }
 #if UG_NETWORK_ALLOCATION_TEST
-  // Fault-image console command: quiesce allocation traffic and other checkers first.
-  const bool sdk_integrity = heap_caps_check_integrity_all(false);
-  const bool arena_integrity = CheckNetworkArenaIntegrity();
-  std::printf("UG_MEM integrity sdk=%d arena=%d\n", sdk_integrity, arena_integrity);
+  // Fault image has exactly one heap-check executor: the quiescent network owner.
+  // Ordinary memory remains telemetry only, never a concurrent second checker.
+  std::puts("UG_MEM integrity deferred=memory_oom_check");
 #endif
   std::printf("UG_MEM diagnostic_elapsed_us=%lld\n",
               static_cast<long long>(esp_timer_get_time() - begin));
 }
+#if UG_NETWORK_ALLOCATION_TEST
+void PrintNetworkOomDiagnostics(bool request)
+{
+  if (request)
+  {
+    const auto revision = Configuration()->revision;
+    const auto id = RequestNetworkOomIntegrity(revision);
+    std::printf("UG_OOM requested=%llu revision=%llu accepted=%d\n",
+                static_cast<unsigned long long>(id),
+                static_cast<unsigned long long>(revision),
+                id != 0);
+  }
+  const auto s = NetworkOomDiagnostics();
+  const auto* app = esp_app_get_description();
+  std::printf("UG_OOM version=1 boot=%016llx sequence=%llu cleanups=%llu overflow=%d "
+              "sdk_failures=%lu uptime_us=%lld elf=",
+              static_cast<unsigned long long>(s.boot),
+              static_cast<unsigned long long>(s.sequence),
+              static_cast<unsigned long long>(s.cleanup_count),
+              s.overflow,
+              static_cast<unsigned long>(failures.load()),
+              static_cast<long long>(esp_timer_get_time()));
+  for (std::size_t i = 0; i < 8; ++i)
+    std::printf("%02x", app->app_elf_sha256[i]);
+  std::puts("");
+  const auto& c = s.cleanup;
+  std::printf("UG_OOM cleanup=%llu revision=%llu link=%llu source=%llu begin_us=%lld end_us=%lld "
+              "caught_bad_alloc=%d owner_released=%d live=%zu bytes=%zu refusals=%lu\n",
+              static_cast<unsigned long long>(c.event),
+              static_cast<unsigned long long>(c.revision),
+              static_cast<unsigned long long>(c.link),
+              static_cast<unsigned long long>(c.source),
+              static_cast<long long>(c.begin_us),
+              static_cast<long long>(c.end_us),
+              c.caught_bad_alloc,
+              c.owner_released,
+              c.input.live,
+              c.input.requested_bytes,
+              static_cast<unsigned long>(c.input.refusals));
+  const auto& q = s.check;
+  std::printf("UG_OOM check=%llu revision=%llu state=%u begin_event=%llu end_event=%llu "
+              "begin_us=%lld end_us=%lld observed_revision=%llu link=%llu off=%d helper_idle=%d "
+              "jobs=%u closed=%u exposed=%u "
+              "stable=%d sdk=%d arena=%d\n",
+              static_cast<unsigned long long>(q.request.id),
+              static_cast<unsigned long long>(q.request.revision),
+              unsigned(q.state),
+              static_cast<unsigned long long>(q.begin_event),
+              static_cast<unsigned long long>(q.end_event),
+              static_cast<long long>(q.begin_us),
+              static_cast<long long>(q.end_us),
+              static_cast<unsigned long long>(q.before.revision),
+              static_cast<unsigned long long>(q.before.link),
+              q.before.explicitly_off,
+              q.before.helper_idle,
+              q.before.jobs_owned,
+              q.before.closed,
+              q.before.exposed,
+              q.stable,
+              q.sdk_integrity,
+              q.arena_integrity);
+  for (unsigned i = 1; i < 7; ++i)
+    std::printf("UG_OOM destination=%u withdrawal=%llu acknowledged=%llu\n",
+                i,
+                static_cast<unsigned long long>(q.before.withdrawal[i]),
+                static_cast<unsigned long long>(q.before.acknowledged[i]));
+}
+#endif
+
 bool MemoryTraceCommand(bool start, std::string& error)
 {
   std::lock_guard<std::mutex> lock(trace_guard);

@@ -151,8 +151,45 @@ void vTaskDelete(void* p)
   assert(!p && !critical_depth);
   throw Exit{};
 }
+#if UG_NETWORK_ALLOCATION_TEST
+unsigned sdk_checks{}, arena_checks{};
+bool verify_capture_order{}, capture_order_verified{};
+std::int64_t retry_before_capture{};
+std::function<void()> during_integrity;
+std::uint32_t esp_random()
+{
+  return 0x12345678;
+}
+bool heap_caps_check_integrity_all(bool)
+{
+  assert(!critical_depth);
+  ++sdk_checks;
+  if (during_integrity)
+    during_integrity();
+  return true;
+}
+#endif
 namespace ug::embedded
 {
+#if UG_NETWORK_ALLOCATION_TEST
+std::array<NetworkAllocationStats, 8> NetworkCppAllocations()
+{
+  assert(!critical_depth);
+  if (verify_capture_order)
+  {
+    assert(!input_owner && payload_wipe_verified);
+    assert(cooperative_slots[0].endpoint->retry_ns == retry_before_capture);
+    capture_order_verified = true;
+  }
+  return {};
+}
+bool CheckNetworkArenaIntegrity()
+{
+  assert(!critical_depth);
+  ++arena_checks;
+  return true;
+}
+#endif
 bool InitializeNetworkAllocation()
 {
   return true;

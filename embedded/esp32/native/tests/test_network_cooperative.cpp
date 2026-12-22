@@ -41,6 +41,19 @@ int main()
   assert(StartNetworkServices() == ESP_OK && tasks.size() == 1);
   assert(tasks[0].stack == 12288 && !helper_live);
   assert(StartNetworkServices() == ESP_ERR_INVALID_STATE);
+#if UG_NETWORK_ALLOCATION_TEST
+  assert(NetworkOomDiagnostics().boot != 0);
+  assert(NetworkOomDiagnostics().cleanup_count == 0);
+  const auto first_check = RequestNetworkOomIntegrity(config->revision);
+  assert(first_check && !RequestNetworkOomIntegrity(config->revision));
+  CheckNetworkOomQuiescence();
+  auto proof = NetworkOomDiagnostics();
+  assert(proof.check.state == NetworkOomCheckState::kComplete);
+  assert(proof.check.before.Ready() && sdk_checks == 1 && arena_checks == 1);
+  assert(proof.check.begin_event < proof.check.end_event);
+  assert(proof.check.request.id == first_check && proof.check.stable);
+#endif
+
   NetworkAvailabilityChanged(true);
   TickManager();
   assert(allocations == 0 && tasks.size() == 1);
@@ -173,11 +186,36 @@ int main()
   assert(payload_wipe_verified);
   assert(!input_owner && !upstream.endpoint->configured);
   assert(std::find(payloads.begin(), payloads.end(), retained_input) == payloads.end());
+#if UG_NETWORK_ALLOCATION_TEST
+  proof = NetworkOomDiagnostics();
+  assert(proof.cleanup_count == 1 && proof.cleanup.owner_released);
+  assert(!proof.cleanup.caught_bad_alloc);  // ESP_ERR_NO_MEM alone is not a bad_alloc catch.
+  assert(proof.cleanup.input.live == 0 && proof.cleanup.input.requested_bytes == 0);
+#endif
   // Retry recreates the aborted input owner, rather than allocating new config
   // while the old monitor history still occupies the nearly exhausted arena.
   clock_us += 2000000;
   CooperativeTurn(0);
   assert(input_owner && upstream.endpoint->configured);
+#if UG_NETWORK_ALLOCATION_TEST
+  // Actual GuardedCooperativeTurn catch: capture AFTER free/null, BEFORE retry assignment.
+  assert(upstream.job.CancelPending());
+  retry_before_capture = upstream.endpoint->retry_ns;
+  verify_capture_order = true;
+  expect_zeroed_payload = input_owner;
+  expect_zeroed_size = sizeof(*input_owner);
+  payload_wipe_verified = false;
+  const auto old_source = upstream_generation.load();
+  throw_progress = true;
+  GuardedCooperativeTurn(0);
+  throw_progress = false;
+  verify_capture_order = false;
+  proof = NetworkOomDiagnostics();
+  assert(capture_order_verified && !input_owner && proof.cleanup_count == 2);
+  assert(proof.cleanup.caught_bad_alloc && proof.cleanup.owner_released);
+  assert(proof.cleanup.source == old_source);
+  assert(upstream.endpoint->retry_ns == proof.cleanup.end_us * 1000 + 1000000000LL);
+#endif
   NetworkAvailabilityChanged(false);
   for (auto& slot : cooperative_slots)
   {
@@ -190,6 +228,54 @@ int main()
   TickManager();
   for (const auto& slot : cooperative_slots)
     assert(!slot.endpoint->configured && !slot.endpoint->health);
+#if UG_NETWORK_ALLOCATION_TEST
+  // Link-down is not explicitly OFF. Disabled/returned labels alone cannot pass.
+  auto request = RequestNetworkOomIntegrity(config->revision);
+  assert(request);
+  CheckNetworkOomQuiescence();
+  assert(NetworkOomDiagnostics().check.state == NetworkOomCheckState::kPending);
+  assert(sdk_checks == 1);
+  config->upstream_enabled = config->caster_enabled = false;
+  for (auto& publisher : config->publishers)
+    publisher.enabled = false;
+  ++config->revision;
+  CheckNetworkOomQuiescence();
+  assert(NetworkOomDiagnostics().check.state == NetworkOomCheckState::kRejected);
+  request = RequestNetworkOomIntegrity(config->revision);
+  assert(request);
+  helper_live = true;
+  CheckNetworkOomQuiescence();  // Real helper release is required.
+  assert(sdk_checks == 1);
+  helper_live = false;
+  const auto ack = first.endpoint->diagnostic_ack;
+  first.endpoint->diagnostic_ack = 0;
+  CheckNetworkOomQuiescence();  // A missing exact withdrawal acknowledgement blocks checks.
+  assert(sdk_checks == 1);
+  first.endpoint->diagnostic_ack = ack;
+  assert(first.job.Request() && first.job.Take());
+  CheckNetworkOomQuiescence();  // Payload cannot even be inspected until returned/reclaimed.
+  assert(sdk_checks == 1);
+  assert(first.job.Return());
+  CheckNetworkOomQuiescence();
+  assert(sdk_checks == 1);
+  assert(first.job.Reclaim());
+  during_integrity = [] { ++config->revision; };
+  CheckNetworkOomQuiescence();
+  assert(sdk_checks == 2 && arena_checks == 2);
+  assert(NetworkOomDiagnostics().check.state == NetworkOomCheckState::kRejected);
+  during_integrity = {};
+  request = RequestNetworkOomIntegrity(config->revision);
+  CheckNetworkOomQuiescence();
+  proof = NetworkOomDiagnostics();
+  assert(proof.check.state == NetworkOomCheckState::kComplete && proof.check.before.Ready());
+  assert(proof.cleanup.event < proof.check.begin_event &&
+         proof.check.begin_event < proof.check.end_event);
+  assert(sdk_checks == 3 && arena_checks == 3);
+  CheckNetworkOomQuiescence();  // One request, exactly one pair of checks.
+  assert(sdk_checks == 3);
+  FinishNetworkOomIntegrity({request - 1, config->revision}, false, false, false);
+  assert(NetworkOomDiagnostics().check.state == NetworkOomCheckState::kComplete);
+#endif
   close(pair[1]);
   // Test teardown only: callbacks/RTOS tasks are simulated and all quiesced.
   for (auto& slot : cooperative_slots)
