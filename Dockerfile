@@ -1,7 +1,26 @@
 # syntax=docker/dockerfile:1
 
 ARG ROS_DISTRO=lyrical
-FROM ros:${ROS_DISTRO}-ros-base AS builder
+FROM ros:kilted-ros-base AS ros-kilted
+
+FROM ros:lyrical-ros-base@sha256:2c189bf7c3778598c7e3146caaad8a5bef6c68a35994656ba1374248e8bab65f AS ros-lyrical
+# BEGIN Lyrical snapshot — mirrored from docker/ros/lyrical-snapshot.sh
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+RUN set -euo pipefail; \
+    test "$ROS_DISTRO" = lyrical; \
+    snapshot=http://snapshots.ros.org/lyrical/2026-10-05/ubuntu; \
+    key=/usr/share/keyrings/ros-lyrical-snapshot.asc; \
+    curl --proto '=https' --proto-redir '=https' -fsSL   'https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x4B63CF8FDE49746E98FA01DDAD19BAB3CBF125EA' -o "$key"; \
+    fingerprint="$(gpg --batch --show-keys --with-colons "$key" | awk -F: '$1 == "fpr" && !seen { print $10; seen=1 }')"; \
+    test "$fingerprint" = 4B63CF8FDE49746E98FA01DDAD19BAB3CBF125EA; \
+    rm -f /etc/apt/sources.list.d/ros2.sources; \
+    printf '%s\n' 'Types: deb' "URIs: $snapshot" 'Suites: resolute' 'Components: main' "Signed-By: $key"   > /etc/apt/sources.list.d/ros2-snapshot.sources; \
+    apt-get update -o APT::Update::Error-Mode=any; \
+    ros_sites="$(apt-get indextargets --format '$(SITE)' 'Identifier: Packages' | sort -u | awk '/ros2?[.]org/')"; \
+    test "$ros_sites" = "$snapshot"
+# END Lyrical snapshot
+
+FROM ros-${ROS_DISTRO} AS builder
 
 ARG ROS_DISTRO
 ARG APP_UID=1000
@@ -48,7 +67,7 @@ RUN source /opt/ros/${ROS_DISTRO}/setup.bash \
 USER root
 RUN rm -rf /workspace/build /workspace/log /workspace/src
 
-FROM ros:${ROS_DISTRO}-ros-base AS runtime
+FROM ros-${ROS_DISTRO} AS runtime
 
 ARG ROS_DISTRO
 ARG VERSION=dev
