@@ -76,11 +76,14 @@ performed for this documentation reconciliation.
   ownership audit, measured idle-radio-link evidence and the paired qualification
   protocol for a future network lifecycle refactor.
 
-- `active/UG-ESP32-RESOURCE-LIFECYCLE.md` — paused PARTIAL; final software112
-  sanitizer/SDK/QEMU/reproduction PASS, physical UART IRAM81-write correction and
-  nominal902/902 C3 +60/60 HTTPS PASS. Strict100-transition qualification remains
-  incomplete after42 transitions/three MAC failures; independent11/11 recovery.
-  Original logical configuration restored, sources stopped and USB ports free.
+- `active/UG-ESP32-RESOURCE-LIFECYCLE.md` — isolated Ethernet SRAM/PSRAM
+  campaign closed. PASS for 100 transitions, isolated OOM (7 criteria, 43/43
+  frames), header/helper cancellation and fresh TCP recovery (800/800 per
+  output). Normal S3 restored. Overall PARTIAL for historical mixed-network
+  failures, sustained overload, repeated-overload retention and coexistence.
+- `closed/UG-ESP32-RECOVERY-C3-VERIFICATION.md` — bounded recovery/identity/NVS
+  verification and return to existing applications completed; independent radio
+  reliability and global Resource Lifecycle qualification remain open.
 - `retained/ESP32-ENGINEERING-KNOWLEDGE.md` — reusable generic ESP32 evidence
   preservation and privacy boundary; reports, SDK/maps/builds/raw measures and
   local qualification tools indexed. Independent repository extraction deferred.

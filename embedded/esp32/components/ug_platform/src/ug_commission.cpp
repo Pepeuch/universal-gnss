@@ -129,6 +129,13 @@ void Handle(std::string_view command)
 #endif
     ok = true;
   }
+#if UG_NETWORK_ALLOCATION_TEST
+  else if (command == "memory oom" || command == "memory oom-check")
+  {
+    PrintNetworkOomDiagnostics(command == "memory oom-check");
+    ok = true;
+  }
+#endif
   else if (command == "memory")
   {
     PrintMemoryDiagnostics();

@@ -8,19 +8,22 @@ TLS/password/settings preservation. Original operator state is restored and usua
 login confirmed. Final clean952 BIN/ELF/MAP match and are archived outside Git.
 The Flasher completion patch awaits review, commit and hosted CI. Contact quality,
 slow authentication, RTK/endurance and the resource refactor remain separate work.
-Resource lifecycle remains **PARTIAL / HARDWARE_REQUIRED**, paused with user
-configuration restored and benches stopped. Input-arena OOM recovery is physically
-proven on its recorded baseline. Latest nominal load delivers902/902 C3 frames
-and60/60 HTTPS requests, minimum internal126667 B / largest34816 B. UART IRAM
-correction passes81 configuration writes after a reproduced Flash-ISR FIFO fault.
-Final software validation passes112 native sanitizer tests and SDK/QEMU/reproduction;
-that final image is not installed. CPU A, radio PSRAM and Wi-Fi B are selected;
-external network stacks remain off. Intermittent radio loss stops the transition
-series at42 transitions, followed by separate11/11 recovery. Cancellation/bursts,
-final-source hardware recovery and full acceptance remain pending. The indicative
-150 KiB loaded goal is unmet. See the
-[partial resource report](docs/analysis/ESP32_RESOURCE_LIFECYCLE.md).
-Historical release/roadmap counters are unchanged by this independent ESP32 block.
+
+The S3 Resource Lifecycle SRAM/PSRAM milestone is **qualified in the isolated
+Ethernet scope**. This includes stability over 100 transitions, bounded 64 KiB
+diagnostic OOM recovery, both network cancellation scenarios, and endpoint
+retirement with fresh 20 frames/s recovery after TCP saturation. The corrected
+recovery measured a sampled minimum of 174.8 KiB free SRAM and a 76 KiB largest
+block. The existing operational guards remain in effect.
+[Qualification evidence](docs/analysis/ESP32_RESOURCE_LIFECYCLE_TCP_RECOVERY.md#résultat-unique-avec-le-banc-corrigé).
+
+The overall Resource Lifecycle milestone remains **PARTIAL / HARDWARE_REQUIRED**.
+The campaign closed with the sustained 100 frames/s overload failure and the
+historical mixed-network failures preserved. Repeated overload retention,
+continuous fragmentation bounds and full GNSS/UART/ESP-NOW coexistence remain
+open under [TODO](TODO.md#esp32-resource-lifecycle). The independent C3 recovery
+closure and the ESP-08 field acceptance keep their own scopes. Historical
+release and roadmap counters are unchanged.
 
 ## Active development direction — ESP32 station capability and return to main roadmap
 

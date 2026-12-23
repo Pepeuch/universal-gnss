@@ -8,6 +8,9 @@ namespace ug::embedded
 {
 void InitializeMemoryDiagnostics();
 void PrintMemoryDiagnostics();
+#if UG_NETWORK_ALLOCATION_TEST
+void PrintNetworkOomDiagnostics(bool request);
+#endif
 bool MemoryTraceCommand(bool start, std::string& error);
 void SampleWebMemory();
 bool WebJsonMemoryHealthy();
