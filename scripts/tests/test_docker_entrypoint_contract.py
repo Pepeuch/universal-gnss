@@ -164,7 +164,7 @@ class DockerEntrypointContractTests(unittest.TestCase):
 
     def test_runtime_installs_and_validates_cyclonedds_rmw(self) -> None:
         source = DOCKERFILE.read_text(encoding="utf-8")
-        runtime = source.split("FROM ros:${ROS_DISTRO}-ros-base AS runtime", maxsplit=1)[1]
+        runtime = source.split("FROM ros-${ROS_DISTRO} AS runtime", maxsplit=1)[1]
 
         self.assertIn("ros-${ROS_DISTRO}-rmw-cyclonedds-cpp", runtime)
         self.assertIn('test -e "/opt/ros/${ROS_DISTRO}/lib/librmw_cyclonedds_cpp.so"', runtime)

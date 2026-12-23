@@ -173,6 +173,13 @@ identical file bytes and modes, independent of option ordering/destination.
 
 ## Tests and isolated builds
 
+Lyrical dependency provisioning uses a locked ROS base digest and authenticated
+snapshot, preserving all four exact MAVROS/MAVLink binary pins. See the
+[dependency lock/update procedure](../../docs/ros_dependency_lock.md).
+Ubuntu dependencies remain mobile. The validation image still copies no project
+sources, and every option combination and installed-consumer check remains
+mandatory.
+
 ```bash
 # CI policy tests added in lot 3 require PyYAML; generator runtime stays stdlib-only.
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/branches/tests -v

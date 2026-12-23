@@ -69,14 +69,14 @@ branches remains disabled and requires a separate activation decision. Neither
 automation, prior target-specific results nor local source generation replaces
 the post-refactor global CI qualification campaign, which remains to be run.
 
-This release contract makes project-owned inputs traceable; it does not claim
-bit-for-bit reproducibility across time. `ros:${ROS_DISTRO}-ros-base` is a
-distribution tag rather than a pinned digest, and `apt-get` resolves the then
-available Ubuntu/ROS package indexes. The checked-out Git revision, Dockerfile,
-build arguments, and `.dockerignore` are deterministic project inputs; ROS
-base-image digests and resolved package versions must be recorded with the
-release SBOM/provenance artifact. Do not substitute a wall-clock `CREATED`
-value for the source-commit timestamp.
+Lyrical uses a locked base-image digest and the authenticated ROS snapshot dated
+2026-10-05 in both builder and runtime. See the [dependency lock and update
+procedure](ros_dependency_lock.md). Kilted retains its existing tag and ROS
+repository. Ubuntu dependencies remain mobile, so this is not a bit-for-bit
+rebuild guarantee. Record resolved package versions and image digests with the
+release SBOM/provenance artifact. The checked-out revision, Dockerfile, build
+arguments and `.dockerignore` remain traceable project inputs. Do not substitute
+a wall-clock `CREATED` value for the source-commit timestamp.
 
 ### Release identity, upgrade, and rollback
 

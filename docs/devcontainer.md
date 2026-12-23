@@ -36,21 +36,16 @@ bash scripts/clang_format_21.sh --check path/to/file.cpp path/to/file.hpp
 
 ## ROS distribution selection
 
-The Dockerfile stays generic on purpose:
+The `ROS_DISTRO` argument selects a named base stage:
 
-```dockerfile
-ARG ROS_DISTRO=lyrical
-FROM ros:${ROS_DISTRO}-ros-base
-```
+- `lyrical` is selected in `devcontainer.json` and is the Dockerfile default;
+  its base-image digest and authenticated ROS APT snapshot are locked.
+- `kilted` selects the existing `ros:kilted-ros-base` image and package source.
 
-Current defaults:
-
-- `lyrical` is selected in `devcontainer.json` and is the Dockerfile default
-- Kilted and Lyrical are covered by the ROS 2 CI matrix
-
-Changing `ROS_DISTRO` selects the corresponding base image. Provisioning still
-requires that image and the declared dependencies to be available; existing
-package validation does not qualify every newly provisioned environment.
+See the [dependency lock and future update procedure](ros_dependency_lock.md).
+Ubuntu dependencies and the separate MAVLink source branch remain mobile;
+this is not a completely frozen development toolchain. Provisioning and package
+validation remain distinct from physical-device qualification.
 
 ## VS Code / Dev Containers usage
 

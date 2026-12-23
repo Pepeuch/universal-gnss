@@ -28,7 +28,7 @@ def check_provisioning(workflow):
     job = workflow['jobs']['lyrical-build-and-test']
     if 'permissions' in job:
         raise ValueError('job permission override')
-    if job['container']['image'] != 'ros:lyrical-ros-base':
+    if job['container']['image'] != 'ros:lyrical-ros-base@sha256:2c189bf7c3778598c7e3146caaad8a5bef6c68a35994656ba1374248e8bab65f':
         raise ValueError('public Lyrical base required')
     setup = job['steps'][1]
     if 'uses' in setup:
@@ -60,7 +60,7 @@ class LyricalProvisioningTests(unittest.TestCase):
         check_provisioning(self.workflow)
 
     def test_other_or_project_images_are_rejected(self):
-        for image in ('ubuntu:resolute', 'ros:kilted-ros-base', 'universal-gnss:installed'):
+        for image in ('ubuntu:resolute', 'ros:kilted-ros-base', 'ros:lyrical-ros-base', 'universal-gnss:installed'):
             workflow = copy.deepcopy(self.workflow)
             workflow['jobs']['lyrical-build-and-test']['container']['image'] = image
             with self.subTest(image=image), self.assertRaisesRegex(ValueError, 'public Lyrical'):
@@ -125,13 +125,14 @@ class LyricalProvisioningTests(unittest.TestCase):
 
     def test_apt_failure_cannot_be_masked_by_the_image_guard(self):
         command = self.workflow['jobs']['lyrical-build-and-test']['steps'][1]['run']
-        for failure in ('none', 'update', 'install'):
+        for failure in ('none', 'bootstrap', 'update', 'install'):
             # Execute the real bootstrap shell; all system operations are mocked.
             prefix = '''
 source() { ROS_DISTRO=lyrical; }
 apt-get() { if [[ "$1" == "$APT_FAILURE" ]]; then return 17; fi; }
 rm() { return 0; }
 python3() { echo image-guard-executed; }
+bash() { if [[ "$APT_FAILURE" == bootstrap ]]; then return 17; fi; }
 '''
             result = subprocess.run(['bash', '--noprofile', '--norc', '-c',
                                      'APT_FAILURE=' + failure + '\n' + prefix + command],
