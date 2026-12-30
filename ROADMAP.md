@@ -6,7 +6,7 @@ covers three erased HTTPS installations, nine confirmed cold boots, HTTP hardwar
 real Chromium/Web Serial application-only updates, automatic USB reboot and NVS,
 TLS/password/settings preservation. Original operator state is restored and usual
 login confirmed. Final clean952 BIN/ELF/MAP match and are archived outside Git.
-The Flasher completion patch awaits review, commit and hosted CI. Contact quality,
+The Flasher completion patch is integrated in main through PR #61. Contact quality,
 slow authentication, RTK/endurance and the resource refactor remain separate work.
 
 The S3 Resource Lifecycle SRAM/PSRAM milestone is **qualified in the isolated
@@ -37,7 +37,7 @@ and retest within each exercise. Measure memory and latency as part of each bloc
 
 | Exercise | Functional objective |
 | --- | --- |
-| ESP-01 | Local qualification complete: autonomous TLS, three erased HTTPS installs/nine cold boots, HTTP, preserving Web Serial update and operator-state restoration. Completion patch awaiting review/integration. |
+| ESP-01 | Local qualification complete: autonomous TLS, three erased HTTPS installs/nine cold boots, HTTP, preserving Web Serial update and operator-state restoration. Source completion patch integrated in main through PR #61. |
 | ESP-02 | Centralized Journals and WebUI administration: readable reports, filtering, individual/global copy and file exports, restart controls and reset diagnostics, acceptable secure login latency, official receiver firmware/tool links in Web Flasher. Reuse already implemented controls. |
 | ESP-03 | GNSS/RTCM observability: shared message counters, rates, ages, RX/TX throughput, decoding and identity diagnostics; project to embedded WebUI and other consumers without duplicating parsers. |
 | ESP-04 | Remote receiver maintenance: UART bidirectional UDP/TCP, read-only monitoring, exclusive authenticated maintenance, USB Host where qualified, vendor-tool interoperability. |
@@ -197,11 +197,13 @@ branch, or completion of any GNSS/RTK hardware gate. See
 [publication policy](docs/flasher/README.md).
 
 ESP32 single-login WebUI and independent per-publisher RTCM interval filters are
-validated in software on a dedicated branch, including authenticated on-demand
+integrated in main and validated in software, including authenticated on-demand
 NTRIP password visibility. Physical S3 memory/latency and reboot
 qualification, plus rover-to-S3 GGA transport for NEAR, remain open. See the
 [local qualification report](docs/analysis/ESP32_WEBUI_SESSION_NTRIP.md). No release metric changes.
-Active ESP-NOW exposed an HTTPS task-allocation failure on S3; radio is temporarily
+The local [ESP-NOW filtering extension](embedded/esp32/ESPNOW_RTCM_FILTER.md) exposes linked MSM groups and a common cadence, with independent non-MSM rules. The [bounded A–E physical matrix](embedded/esp32/ESPNOW_RTCM_FILTER_FIELD_20261230.md) passes for S3 NTRIP relay → C3 USB. GNSS-local, RTK/endurance and historical Resource Lifecycle acceptance remain separate; existing counters are unchanged.
+Local integration closeout preserves the A–E limits and existing completion metrics. Implementation is committed locally; push awaits approval. The old bench Undo has a software-tested no-value-change checkpoint procedure, but neutralization on the S3 is unconfirmed; see the filter contract.
+Historically, active ESP-NOW exposed an HTTPS task-allocation failure on S3; radio was temporarily
 disabled with pairing retained. The [PSRAM queue repair](docs/analysis/ESP32_RADIO_HTTPS_COEXISTENCE.md)
 restores HTTPS startup, but the active-radio 32 KiB block criterion failed under requests.
 The [explicit HTTP S3 experiment](docs/analysis/ESP32_HTTP_ADMIN_EXPERIMENT.md) has a physical

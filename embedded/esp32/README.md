@@ -4,7 +4,15 @@ Le P0 S3 est qualifié localement sur le firmware `952eca0` : installations HTTP
 vierges, neuf coupures électriques, variante HTTP et mises à jour Web Serial
 conservant la NVS. Le [rapport de qualification](../../docs/analysis/ESP32_S3_FRESH_INSTALL.md)
 consigne les artefacts exacts, les limites et la restauration des identifiants opérateur.
+Les sources du P0 et du cycle de vie sont intégrées à main (PR #61) ; les preuves physiques gardent leur portée historique.
 Les références de branches et lots ci-dessous conservent le contexte de la migration initiale.
+
+Le [filtre RTCM indépendant vers ESP-NOW](ESPNOW_RTCM_FILTER.md), développé sur
+`feat/espnow-rtcm-filter`, présente les groupes MSM liés et leur cadence commune
+dans la WebUI. Les autres types RTCM gardent des règles indépendantes ; le défaut
+reste transparent. Les [essais réels A–E](ESPNOW_RTCM_FILTER_FIELD_20261230.md)
+passent pour le S3 relais NTRIP et le C3 USB ; GNSS local, RTK et endurance restent
+des qualifications distinctes.
 
 
 Branche de travail : `feat/esp32` (renommée sans recréer la branche).
