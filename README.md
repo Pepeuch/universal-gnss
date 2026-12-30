@@ -39,8 +39,10 @@ The [ESP32 ALPHA Web Flasher](https://pepeuch.github.io/universal-gnss/flasher.h
 selects published branch builds with their exact source SHA. S3 Gateway has explicit
 HTTPS and HTTP variants; C3 Rover remains supported. HTTPS creates a unique local TLS
 identity at first boot and retains valid identities. The blank-install correction is
-software-tested; the first erased S3 HTTPS boot/login passes, while
-[full physical first-install/update acceptance remains open](docs/analysis/ESP32_S3_FRESH_INSTALL.md).
+[locally qualified for first-install and preserving updates](docs/analysis/ESP32_S3_FRESH_INSTALL.md);
+its source is integrated in main. The new [ESP-NOW RTCM filter](embedded/esp32/ESPNOW_RTCM_FILTER.md)
+exposes linked MSM groups with a common cadence. [Bounded A–E field tests](embedded/esp32/ESPNOW_RTCM_FILTER_FIELD_20261230.md)
+pass for S3 NTRIP relay to C3 USB; other physical scopes remain unqualified.
 HTTP is an explicit unencrypted LAN choice, never an HTTPS fallback. See the
 [publication and first-install guide](docs/flasher/ALPHA.md).
 

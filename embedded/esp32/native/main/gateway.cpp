@@ -22,6 +22,7 @@
 #include "ug_wifi.hpp"
 extern "C" {
 #include "espnow_rtcm.h"
+#include "espnow_rtcm_codec.h"
 #include "ug_ethernet.h"
 }
 #if UG_LOCAL_GNSS
@@ -46,12 +47,35 @@ bool RadioCurrent()
          config->radio_key == radio_boot->radio_key &&
          config->radio_channel == radio_boot->radio_channel;
 }
+bool RadioBatch(const ug::embedded::Gateway::Frame* frames, std::size_t count, void*)
+{
+  if (!RadioCurrent() || count > ESPNOW_RTCM_QUEUE_DEPTH)
+    return false;
+  std::array<espnow_rtcm_batch_frame_t, ESPNOW_RTCM_QUEUE_DEPTH> batch{};
+  for (std::size_t i = 0; i < count; ++i)
+  {
+    if (!ug::embedded::CorrectionSourceCurrent(frames[i].source, frames[i].incarnation))
+      return false;
+    batch[i] = {frames[i].bytes.data(),
+                frames[i].size,
+                static_cast<uint32_t>(frames[i].receipt_ns / 1000000)};
+  }
+  if (count == 1)
+    return espnow_rtcm_send_frame_at(batch[0].bytes, batch[0].size, batch[0].receipt_ms) == ESP_OK;
+  return espnow_rtcm_send_batch_at(batch.data(), count) == ESP_OK;
+}
 bool RadioDestination(const ug::embedded::Gateway::Frame& frame, void*)
 {
+  const auto config = ug::embedded::Configuration();
   return RadioCurrent() && ug::embedded::CorrectionSourceCurrent(frame.source, frame.incarnation) &&
-         espnow_rtcm_send_frame_at(frame.bytes.data(),
-                                   frame.size,
-                                   static_cast<uint32_t>(frame.receipt_ns / 1000000)) == ESP_OK;
+         ug::embedded::FilterRadioFrame(frame,
+                                        config->radio_filter_enabled,
+                                        config->radio_msm_enabled,
+                                        config->radio_msm_interval_s,
+                                        config->radio_rtcm_messages,
+                                        config->revision,
+                                        RadioBatch,
+                                        nullptr);
 }
 bool radio_initialized;
 void RadioControl(void*)

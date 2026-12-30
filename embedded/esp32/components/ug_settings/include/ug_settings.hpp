@@ -37,6 +37,9 @@ struct Settings
   std::string wifi_ssid{}, wifi_password{}, ap_ssid{"UG-RTK"}, ap_password{};
   std::string ntp_server{"pool.ntp.org"};
   bool radio_enabled{false};
+  bool radio_filter_enabled{false}, radio_msm_enabled{true};
+  std::uint32_t radio_msm_interval_s{0};
+  std::string radio_rtcm_messages{};  // Non-MSM only; empty allows all non-MSM.
   std::uint8_t radio_channel{1};
   std::string radio_peer{},
       radio_key{};                   // Runtime unicast peer and private LMK; empty is unpaired.

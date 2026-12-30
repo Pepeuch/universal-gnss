@@ -43,6 +43,16 @@ in TODO/manifest; the durable report and figures are linked from that handoff.
   explicit reset/persistence approval, qualified incarnation recovery and hardware
   evidence. Shared driver safety classification needs separate review.
 
+## ESP-NOW filtering — software 2026-12-24 / bounded field validation 2026-12-30
+
+- `active/UG-ESP32-ESPNOW-RTCM-FILTER.md` — independent S3 radio filter with
+  explicit linked MSM groups/common cadence, bounded PSRAM and software validation
+  on four SDK catalogue variants. A–E S3 NTRIP relay → C3 USB passes physically;
+  broader contexts remain unqualified. S3 application updated, C3 retained; local
+  integration commits prepared, push pending approval. Bench Undo neutralization
+  remains unconfirmed; safe procedure proven in software. See TODO and reports
+  for scope and the C3 Relay limitation.
+
 ## ESP32 and compact-buffer handoff — reconciled 2026-11-16
 
 ESP32 qualification baseline is `e5cb849dd2e1830d98dfb5ec893af2648a91bd40`; the

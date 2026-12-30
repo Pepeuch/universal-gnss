@@ -24,6 +24,24 @@
 <label><input id="function-ap" type="checkbox">Wi-Fi AP</label><label>SSID du point d’accès <input id="function-ap-ssid" maxlength="32" autocomplete="off"></label><label>Mot de passe AP (≥12 ; vide : conserver) <input id="function-ap-password" type="password" minlength="12" maxlength="63" autocomplete="new-password"></label>
 <button id="functions-save" disabled>Enregistrer les fonctions</button></form><pre id="functions-state">Authentification requise</pre>
 <label><input type="checkbox" disabled>MQTT indisponible</label><label><input type="checkbox" disabled>LoRa indisponible</label></section>
+<section><h2>Filtrage RTCM vers ESP-NOW</h2>
+<form id="radio-filter"><label><input id="radio-filter-enabled" type="checkbox">Activer cette politique radio indépendante des publishers NTRIP</label>
+<h3>Groupes d’observations MSM liés</h3>
+<p>Toutes les constellations et variantes MSM1 à MSM7 d’une chaîne liée sont conservées ensemble, sans conversion MSM4/MSM7 ni réécriture des trames.</p>
+<table><thead><tr><th>Constellation</th><th>Types MSM concernés</th></tr></thead><tbody>
+<tr><td>GPS</td><td>1071–1077</td></tr><tr><td>GLONASS</td><td>1081–1087</td></tr>
+<tr><td>Galileo</td><td>1091–1097</td></tr><tr><td>SBAS</td><td>1101–1107</td></tr>
+<tr><td>QZSS</td><td>1111–1117</td></tr><tr><td>BeiDou</td><td>1121–1127</td></tr>
+<tr><td>NavIC</td><td>1131–1137</td></tr></tbody></table>
+<p>Ces familles ne sont pas des filtres indépendants : les liens MMI du flux déterminent les groupes réels. Un seul réglage de cadence ci-dessous s’applique à tous les groupes.</p>
+<label>Politique du groupe <select id="radio-msm-mode"><option value="pass">Transmettre les groupes MSM</option><option value="drop">Filtrer tous les groupes MSM</option></select></label>
+<label>Cadence commune minimale entre groupes (secondes) <input id="radio-msm-interval" type="number" min="0" max="86400" value="0" required></label>
+<p>0 : transmettre chaque trame MSM disponible. Une cadence positive conserve ou filtre une chaîne entière ; elle peut supprimer les observations des quatre constellations à la fois. Synchronisation initiale sur une fin de chaîne. Limites : 8 trames et 300 ms, sans prolonger leur fraîcheur.</p>
+<h3>Autres types RTCM : règles indépendantes</h3>
+<label>Types et intervalles <input id="radio-filter-messages" maxlength="512" placeholder="1005(10),1006(10),1230(10)" spellcheck="false"></label>
+<p>Vide : tous les types non-MSM. Un type absent est filtré. Les identifiants MSM sont refusés ici : utiliser la cadence commune ci-dessus. Filtre désactivé : flux transparent.</p>
+<button id="radio-filter-save" disabled>Enregistrer le filtre radio</button></form>
+<pre id="radio-filter-state">Authentification requise</pre></section>
 <section><h2>Association ESP-NOW</h2><p class="hint">Connectez le C3 Rover en USB à ce PC. Le canal configuré du S3 sera conservé. Configuration vérifiée ≠ réception RTCM.</p><button id="pairing-start">Appairer un Rover</button><p id="pairing-info" role="status" aria-live="polite">Authentification requise</p><details><summary>Association enregistrée</summary><button id="pairing-read">Lire l’association</button><pre id="pairing-details"></pre><button id="pairing-remove">Supprimer l’association</button></details></section></div>
 <div id="tab-diagnostics" role="tabpanel" aria-labelledby="nav-diagnostics" hidden><section><h2>Services</h2><pre id="services-status">En attente</pre></section><section><h2>Ressources et charge</h2><p class="hint">Interne et PSRAM distinctes ; protections actives.</p><pre id="resources"></pre></section>
 <section><h2>Journal des services</h2><p class="hint">Volatil, sans effacement.</p><button id="events-read">Lire les événements</button><pre id="events"></pre></section>

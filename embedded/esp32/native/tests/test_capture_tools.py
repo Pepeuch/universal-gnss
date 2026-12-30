@@ -15,6 +15,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 from check_rtcm_usb import RtcmReader, crc24q, main, read_port
 from check_rtcm_capture import compare, load_frames
+from analyze_msm_chains import analyze
 
 
 def frame(payload):
@@ -23,6 +24,30 @@ def frame(payload):
 
 
 class CaptureTests(unittest.TestCase):
+    def test_msm_groups_are_linked_by_mmi_not_raw_cross_gnss_epochs(self):
+        def msm(kind, epoch, more, station=7):
+            payload = bytearray(22)
+            for offset, length, value in ((0, 12, kind), (12, 12, station),
+                                          (24, 30, epoch), (54, 1, more)):
+                for i in range(length):
+                    if value & (1 << (length - 1 - i)):
+                        payload[(offset + i) // 8] |= 1 << (7 - (offset + i) % 8)
+            return frame(payload)
+        data = b''.join(msm(kind, epoch, i != 3) for i, (kind, epoch) in enumerate(
+            ((1077, 42), (1087, (3 << 27) + 10), (1097, 40), (1127, 25))))
+        result = analyze(data, [0, 80, 160, 252])
+        self.assertEqual(result['valid_frames'], 4)
+        self.assertEqual(result['observed_chain_types'], {'1077,1087,1097,1127': 1})
+        self.assertEqual(result['maximum_received_chain_span_ms'], 252)
+        self.assertEqual(result['hypothetical_exclude_1087'],
+                         {'whole_chains_rejected': 1, 'other_msm_frames_rejected_with_them': 3})
+        result = analyze(msm(1077, 1, True) + msm(1077, 2, False))
+        self.assertEqual(result['broken_boundaries'], 1)
+        result = analyze(msm(1077, 1, True) + msm(1087, 2, False, station=8))
+        self.assertEqual(result['broken_boundaries'], 1)
+        result = analyze(frame(bytes.fromhex('4350')))
+        self.assertEqual(result['short_msm_headers'], 1)
+
     def test_resource_fixture_frames_and_fixed_schedule(self):
         path=Path(__file__).resolve().parents[1]/'tools/resource_test_caster.py'
         spec=importlib.util.spec_from_file_location('resource_fixture',path)

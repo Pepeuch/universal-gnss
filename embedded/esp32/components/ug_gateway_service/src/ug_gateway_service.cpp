@@ -43,6 +43,7 @@ std::array<Control, Gateway::kSources> desired{}, applied{};
 std::array<Publication, Gateway::kSinks> destinations{};
 std::array<Destination, Gateway::kSinks> active_destinations{};
 GatewayServiceStats stats{};
+RadioFilterSnapshot radio_filter_stats{};
 portMUX_TYPE guard = portMUX_INITIALIZER_UNLOCKED;
 QueueHandle_t ingress;
 StaticQueue_t ingress_control;
@@ -58,6 +59,22 @@ struct RoutingPayload
   std::array<std::uint8_t, kIngressDepth * sizeof(Input)> ingress_memory{};
 };
 BootPayload<RoutingPayload> routing_payload;
+BootPayload<RadioRtcmFilter> radio_filter;
+void SnapshotRadioFilter()
+{
+  portENTER_CRITICAL(&guard);
+  if (radio_filter.Get())
+    radio_filter_stats.policy = radio_filter.Get()->stats();
+  portEXIT_CRITICAL(&guard);
+}
+void ResetRadioFilter()
+{
+  if (radio_filter.Get())
+  {
+    radio_filter.Get()->Reset();
+    SnapshotRadioFilter();
+  }
+}
 bool InitializeRoutingPayload()
 {
   return routing_payload.Initialize([](std::size_t size) -> void* {
@@ -92,6 +109,9 @@ std::uint8_t* IngressMemory()
   return routing_payload.Get()->ingress_memory.data();
 }
 #else
+void ResetRadioFilter()
+{
+}
 Gateway gateway;
 Gateway::Frame frame;
 std::array<std::uint8_t, kIngressDepth * sizeof(Input)> ingress_memory{};
@@ -125,6 +145,7 @@ void RefreshControls(Gateway& gateway)
     gateway.ConfigureSource(i, control.epoch, control.enabled);
     applied[i] = control;
     espnow_rtcm_invalidate_pending();
+    ResetRadioFilter();
   }
 }
 void RefreshDestinations(Gateway& gateway)
@@ -137,6 +158,8 @@ void RefreshDestinations(Gateway& gateway)
     if (target.revision != active_destinations[i].revision)
     {
       gateway.ConfigureSink(i, target.callback != nullptr, 3000000000LL);
+      if (i == 0)
+        ResetRadioFilter();
       active_destinations[i] = target;
       // This owner is the only callback executor. Its previous iteration has
       // completed before this replacement; no retired callback remains in flight.
@@ -162,6 +185,13 @@ void Owner(void*)
   {
     RefreshControls(gateway);
     RefreshDestinations(gateway);
+#if CONFIG_IDF_TARGET_ESP32S3
+    if (radio_filter.Get())
+    {
+      radio_filter.Get()->Tick(esp_timer_get_time() * 1000, nullptr, nullptr);
+      SnapshotRadioFilter();
+    }
+#endif
     if (xQueueReceive(ingress, &input, FiniteWaitTicks(5, configTICK_RATE_HZ)) == pdTRUE)
     {
       RefreshControls(gateway);
@@ -193,6 +223,58 @@ void Owner(void*)
   }
 }
 }  // namespace
+RadioFilterSnapshot RadioFilterStats()
+{
+  portENTER_CRITICAL(&guard);
+  auto result = radio_filter_stats;
+  portEXIT_CRITICAL(&guard);
+  return result;
+}
+bool FilterRadioFrame(const Gateway::Frame& frame,
+                      bool enabled,
+                      bool msm,
+                      unsigned interval,
+                      std::string_view rules,
+                      std::uint64_t revision,
+                      RadioRtcmFilter::Send send,
+                      void* context)
+{
+#if CONFIG_IDF_TARGET_ESP32S3
+  if (!radio_filter.Get() && !enabled)
+    return send(&frame, 1, context);
+  if (!radio_filter.Get())
+  {
+    const bool ready = radio_filter.Initialize([](std::size_t size) -> void* {
+      auto* memory = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+      if (memory && !esp_ptr_external_ram(memory))
+      {
+        heap_caps_free(memory);
+        return nullptr;
+      }
+      return memory;
+    });
+    portENTER_CRITICAL(&guard);
+    radio_filter_stats.allocation_failed = !ready;
+    radio_filter_stats.psram_bytes = ready ? sizeof(RadioRtcmFilter) : 0;
+    portEXIT_CRITICAL(&guard);
+    if (!ready)
+      return false;  // No fallback allocation or retry loop.
+  }
+  std::string error;
+  auto& filter = *radio_filter.Get();
+  if (!filter.Configure(enabled, msm, interval, rules, revision, error))
+    return false;
+  const bool result = filter.Push(frame, esp_timer_get_time() * 1000, send, context);
+  SnapshotRadioFilter();
+  return result;
+#else
+  (void)msm;
+  (void)interval;
+  (void)rules;
+  (void)revision;
+  return !enabled && send(&frame, 1, context);
+#endif
+}
 esp_err_t StartGatewayService()
 {
   if (ingress)

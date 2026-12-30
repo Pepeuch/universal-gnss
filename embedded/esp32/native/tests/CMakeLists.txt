@@ -27,12 +27,15 @@ foreach(storage s3 internal)
   target_include_directories(test_routing_storage_${storage} PRIVATE routing_stubs
       ../../components/ug_gateway_service/include ../../components/ug_supervisor/include
       ../../components/espnow_rtcm/include)
-  target_link_libraries(test_routing_storage_${storage} PRIVATE ug_embedded_gateway)
+  target_link_libraries(test_routing_storage_${storage} PRIVATE ug_embedded_gateway ug_embedded_rtcm_rules)
   target_compile_options(test_routing_storage_${storage} PRIVATE -UNDEBUG)
   if(storage STREQUAL "s3")
     target_compile_definitions(test_routing_storage_${storage} PRIVATE CONFIG_IDF_TARGET_ESP32S3=1)
     foreach(failure no-memory wrong-region)
       add_test(NAME embedded_routing_${failure} COMMAND test_routing_storage_${storage} ${failure})
+    endforeach()
+    foreach(scenario radio-filter radio-filter-oom radio-filter-wrong-region)
+      add_test(NAME embedded_routing_${scenario} COMMAND test_routing_storage_${storage} ${scenario})
     endforeach()
   endif()
   foreach(scenario normal queue-failure task-failure)
@@ -125,7 +128,7 @@ add_executable(test_configuration test_configuration.cpp ../../components/ug_pla
 target_include_directories(test_configuration PRIVATE idf_stubs ../../components/ug_platform/include)
 target_compile_options(test_configuration PRIVATE -UNDEBUG)
 target_link_libraries(test_configuration PRIVATE ug_embedded_settings)
-foreach(scenario normal open-failure read-failure corrupt interrupted journal-corrupt rollback portable publisher-rejection)
+foreach(scenario normal open-failure read-failure corrupt interrupted journal-corrupt rollback portable publisher-rejection undo-neutralize)
     add_test(NAME embedded_configuration_${scenario} COMMAND test_configuration ${scenario})
 endforeach()
 add_library(ug_embedded_radio ../../components/espnow_rtcm/src/espnow_rtcm_codec.c
@@ -368,7 +371,9 @@ target_link_libraries(test_password_kdf PRIVATE ug_embedded_settings OpenSSL::Cr
 add_test(NAME embedded_password_kdf_contract COMMAND test_password_kdf)
 add_test(NAME embedded_commission_contract COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_commission.py")
 
-add_library(ug_embedded_rtcm_rules ../../components/rtcm_filter/src/ug_rtcm_rules.cpp)
+add_library(ug_embedded_rtcm_rules ../../components/rtcm_filter/src/ug_rtcm_rules.cpp
+    ../../components/rtcm_filter/src/ug_radio_rtcm_filter.cpp)
+target_link_libraries(ug_embedded_rtcm_rules PUBLIC ug_embedded_gateway)
 target_include_directories(ug_embedded_rtcm_rules PUBLIC ../../components/rtcm_filter/include)
 target_link_libraries(ug_embedded_settings PUBLIC ug_embedded_rtcm_rules)
 target_link_libraries(ug_embedded_ntrip PUBLIC ug_embedded_rtcm_rules ug_embedded_radio)
@@ -459,3 +464,8 @@ target_compile_definitions(test_network_oom PRIVATE UG_NETWORK_ALLOCATION_TEST=1
 target_compile_options(test_network_oom PRIVATE -UNDEBUG)
 target_link_libraries(test_network_oom PRIVATE ug_embedded_ntrip)
 add_test(NAME embedded_network_oom_evidence COMMAND test_network_oom)
+
+add_executable(test_radio_rtcm_filter test_radio_rtcm_filter.cpp)
+target_link_libraries(test_radio_rtcm_filter PRIVATE ug_embedded_rtcm_rules)
+target_compile_options(test_radio_rtcm_filter PRIVATE -UNDEBUG)
+add_test(NAME embedded_radio_rtcm_filter COMMAND test_radio_rtcm_filter)

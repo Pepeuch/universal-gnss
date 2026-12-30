@@ -642,6 +642,61 @@ esp_err_t espnow_rtcm_send_frame_at(const uint8_t* frame, size_t len, uint32_t r
 #endif
 }
 
+esp_err_t espnow_rtcm_send_batch_at(const espnow_rtcm_batch_frame_t* frames, size_t count)
+{
+#if CONFIG_ESPNOW_RTCM_BASE
+  if (!s_started || !frames || !count || count > ESPNOW_RTCM_QUEUE_DEPTH)
+    return ESP_ERR_INVALID_ARG;
+  const uint32_t now = now_ms();
+  for (size_t i = 0; i < count; ++i)
+    if (!espnow_rtcm_frame_valid(frames[i].bytes, frames[i].size) ||
+        (uint32_t)(now - frames[i].receipt_ms) > 1000)
+      return ESP_ERR_INVALID_ARG;
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && CONFIG_IDF_TARGET_ESP32S3
+  const int64_t before_us = esp_timer_get_time();
+#endif
+  portENTER_CRITICAL(&s_lock);
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && CONFIG_IDF_TARGET_ESP32S3
+  const int64_t entered_us = esp_timer_get_time();
+  record_duration(&s_queue_diag.enter_delay_us_max, entered_us - before_us);
+  espnow_rtcm_storage_data_t* storage = espnow_rtcm_storage_get(&s_storage);
+  if (!storage)
+  {
+    record_duration(&s_queue_diag.max_push_lock_hold_us, esp_timer_get_time() - entered_us);
+    portEXIT_CRITICAL(&s_lock);
+    return ESP_ERR_INVALID_STATE;
+  }
+  espnow_rtcm_mailbox_view_t view = queue_view(storage);
+#else
+  espnow_rtcm_mailbox_view_t view = {s_queue.slots, &s_queue.head, &s_queue.count};
+#endif
+  if (s_tx_halted || count > ESPNOW_RTCM_QUEUE_DEPTH - s_queue.count)
+  {
+    s_stats.dropped += count;
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && CONFIG_IDF_TARGET_ESP32S3
+    record_duration(&s_queue_diag.max_push_lock_hold_us, esp_timer_get_time() - entered_us);
+#endif
+    portEXIT_CRITICAL(&s_lock);
+    return ESP_ERR_NO_MEM;
+  }
+  // Capacity and all frames were validated before the first queue write.
+  for (size_t i = 0; i < count; ++i)
+    (void)espnow_rtcm_mailbox_view_push(
+        view, frames[i].bytes, frames[i].size, frames[i].receipt_ms);
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && CONFIG_IDF_TARGET_ESP32S3
+  record_max(&s_queue_diag.peak, s_queue.count);
+  record_duration(&s_queue_diag.max_push_lock_hold_us, esp_timer_get_time() - entered_us);
+#endif
+  portEXIT_CRITICAL(&s_lock);
+  xTaskNotifyGive(s_worker);
+  return ESP_OK;
+#else
+  (void)frames;
+  (void)count;
+  return ESP_ERR_NOT_SUPPORTED;
+#endif
+}
+
 bool espnow_rtcm_configuration_matches(const char* peer, const char* key, uint8_t channel)
 {
   ug_pairing_t candidate;
@@ -727,6 +782,12 @@ void espnow_rtcm_get_stats(espnow_rtcm_stats_t* out)
     const espnow_rtcm_stats_t empty = {0};
     *out = empty;
   }
+}
+esp_err_t espnow_rtcm_send_batch_at(const espnow_rtcm_batch_frame_t* frames, size_t count)
+{
+  (void)frames;
+  (void)count;
+  return ESP_ERR_NOT_SUPPORTED;
 }
 esp_err_t espnow_rtcm_configure_secure(const char* peer_mac, const char* key, uint8_t channel)
 {

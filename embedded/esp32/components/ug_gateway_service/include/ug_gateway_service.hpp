@@ -2,6 +2,7 @@
 #pragma once
 #include "esp_err.h"
 #include "ug_gateway.hpp"
+#include "ug_radio_rtcm_filter.hpp"
 namespace ug::embedded
 {
 // Callback must only enqueue/copy a complete frame; never perform socket/UART I/O.
@@ -30,4 +31,20 @@ struct GatewayServiceStats
   std::uint64_t ingress_dropped{0}, destination_dropped{0};
 };
 GatewayServiceStats GatewayStats();
+struct RadioFilterSnapshot
+{
+  RadioRtcmFilter::Stats policy{};
+  std::size_t psram_bytes{};
+  bool allocation_failed{};
+};
+// Called exclusively by the routing destination; snapshot reads use the service lock.
+bool FilterRadioFrame(const Gateway::Frame&,
+                      bool enabled,
+                      bool msm,
+                      unsigned interval,
+                      std::string_view rules,
+                      std::uint64_t revision,
+                      RadioRtcmFilter::Send,
+                      void*);
+RadioFilterSnapshot RadioFilterStats();
 }  // namespace ug::embedded

@@ -53,6 +53,15 @@ bool RtcmRules::Configure(std::string_view text, std::string& error)
   *this = next;
   return true;
 }
+bool RtcmRules::Selects(std::uint16_t type) const
+{
+  if (!count_)
+    return true;
+  for (unsigned i = 0; i < count_; ++i)
+    if (rules_[i].type == type)
+      return true;
+  return false;
+}
 bool RtcmRules::Allows(std::uint16_t type, std::int64_t now) const
 {
   if (now < 0)
@@ -73,5 +82,10 @@ void RtcmRules::Sent(std::uint16_t type, std::int64_t now)
   for (unsigned i = 0; i < count_; ++i)
     if (rules_[i].type == type)
       rules_[i].last = now;
+}
+void RtcmRules::ResetHistory()
+{
+  for (unsigned i = 0; i < count_; ++i)
+    rules_[i].last = -1;
 }
 }  // namespace ug::embedded

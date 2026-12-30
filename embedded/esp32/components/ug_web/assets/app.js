@@ -13,7 +13,7 @@ function sessionView() {
 function clearPortable(){portableCandidate=null;$('portable-file').value='';$('portable-apply').disabled=true;$('portable-preview').textContent='Aucun import préparé';}
 let wireSelfTestRunning = false, wireSelfTestAllowed = false;
 let ntripConfig = null, ntripSlots = 0, ntripGnss = false, ntripSaving = false, ntripMutationAllowed = false;
-let functionsConfig=null;
+let functionsConfig=null, radioFilterSupported=false;
 const $ = id => document.getElementById(id);
 const show = value => { $('notice').textContent = typeof value === 'object' ? print(value) : String(value); };
 const print = value => JSON.stringify(value, null, 2);
@@ -50,12 +50,14 @@ function renderNtrip() {
 }
 function clearFunctions(){
  functionsConfig=null;
+ $('radio-filter-enabled').checked=false;$('radio-msm-mode').value='pass';$('radio-msm-interval').value='0';$('radio-filter-messages').value='';$('radio-filter-save').disabled=true;$('radio-filter-state').textContent='Session fermée';
  for(const id of ['function-caster-password','function-password','function-ap-password','function-ssid','function-ap-ssid','function-caster-user','function-caster-mount'])$(id).value='';
  for(const id of ['function-radio','function-caster','function-sta','function-ap'])$(id).checked=false;
  $('functions-save').disabled=true;$('functions-state').textContent='Session fermée';
 }
 function renderFunctions(config){
  functionsConfig=config;
+ $('radio-filter-enabled').checked=Boolean(config.radio?.filter_enabled);$('radio-msm-mode').value=config.radio?.msm_enabled===false?'drop':'pass';$('radio-msm-interval').value=String(config.radio?.msm_interval_s||0);$('radio-filter-messages').value=config.radio?.rtcm_messages||''; $('radio-filter-save').disabled=!token||!ntripMutationAllowed||!radioFilterSupported;
  $('function-radio').checked=Boolean(config.radio?.enabled);$('function-caster').checked=Boolean(config.caster?.enabled);$('function-sta').checked=Boolean(config.wifi?.sta);$('function-ap').checked=Boolean(config.wifi?.ap);
  $('function-caster-port').value=String(config.caster?.port||2101);$('function-caster-mount').value=config.caster?.mountpoint||'';$('function-caster-user').value=config.caster?.username||'';
  $('function-ssid').value=config.wifi?.ssid||'';$('function-ap-ssid').value=config.wifi?.ap_ssid||'UG-RTK';
@@ -134,6 +136,13 @@ function renderStatus(status) {
   $('services-status').textContent = print(status.services || {});
   const transport=['http','https'].includes(status.web_transport)?status.web_transport:webTransport;
   $('network-status').textContent = print({ethernet:status.services?.ethernet_driver,transport,http:status.services?.http,https:status.services?.https,espnow:status.espnow});
+  const filter=status.espnow?.filter;
+  if(filter){
+    const types=[];
+    for(let i=0;i<49;++i)if(Math.floor((filter.last_chain_types||0)/2**i)%2)types.push((107+Math.floor(i/7))*10+i%7+1);
+    const mode=(enabled,msm,interval)=>!enabled?'Transparent':!msm?'Tous les MSM filtrés':interval?`Groupes liés : cadence commune ${interval} s`:'Chaque trame MSM disponible';
+    $('radio-filter-state').textContent=`Demandé : ${mode(filter.configured_enabled,filter.configured_msm_enabled,filter.configured_msm_interval_s)}\nAppliqué au flux : ${mode(filter.applied_enabled,filter.applied_msm_enabled,filter.applied_msm_interval_s)}\nDernier groupe lié observé : ${types.length?types.join(' + '):'pas encore observé à cadence positive'}\n`+print({filtrage_volontaire:{types:filter.filtered_type,intervalles:filter.filtered_interval,MSM:filter.filtered_msm},chaines_abandonnees:{incompletes:filter.incomplete,incoherentes:filter.incoherent,debordements:filter.overflow,invalidees:filter.invalidated},admission_refusee:filter.admission_failed,trames_invalides:filter.invalid,tampon:filter.held,pic:filter.peak,PSRAM:filter.psram_bytes,allocation_echouee:filter.allocation_failed});
+  }else $('radio-filter-state').textContent='Statistiques du filtre indisponibles';
   $('card-global').textContent = status.degraded === false ? 'Services réactifs' : 'État dégradé / inconnu';
   $('card-ethernet').textContent='Service : '+(status.services?.ethernet_driver?.state||'inconnu');
   $('card-https').textContent=transport.toUpperCase()+' : '+(status.services?.[transport]?.state||'inconnu');
@@ -162,6 +171,7 @@ async function refresh() {
     ntripMutationAllowed = Boolean(token) && !passwordChangeRequired && ['normal','reduced'].includes(resources.pressure) && resources.web_mutations_allowed === true;
     $('system-reboot').disabled = !ntripMutationAllowed;
     $('functions-save').disabled = !ntripMutationAllowed || !functionsConfig;
+    $('radio-filter-save').disabled = !ntripMutationAllowed || !functionsConfig || !radioFilterSupported;
     $('ntrip-save').disabled = !ntripMutationAllowed || !ntripConfig || ntripSaving;
     wireSelfTestAllowed = Boolean(token) && !passwordChangeRequired && resources.pressure === 'normal';
     $('wire-selftest').disabled = !wireSelfTestAllowed || wireSelfTestRunning;
@@ -348,6 +358,8 @@ call('/api/capabilities', undefined, false).then(caps => {
   $('gnss').hidden = !caps.gnss; $('gnss-unavailable').hidden = Boolean(caps.gnss);
   $('portable-section').hidden=!caps.gnss;$('export').hidden=!caps.gnss;
   ntripGnss = Boolean(caps.gnss);
+  radioFilterSupported=caps.radio_filter===true;
+  $('radio-filter').hidden=!radioFilterSupported;
   ntripSlots = Number.isInteger(caps.publishers) && caps.publishers >= 0 && caps.publishers <= 5 ? caps.publishers : 0;
   for (let slot = 0; slot < ntripSlots; ++slot) {
     const option = document.createElement('option'); option.value = String(slot); option.textContent = `Publication ${slot + 1} (SOURCE v1)`; $('ntrip-target').appendChild(option);
@@ -584,5 +596,14 @@ $('functions').onsubmit=handle(async(_,edit)=>{
   patch.radio={enabled:radio};
  }
  const result=await call('/api/config',patch);
+ if(generation===sessionGeneration&&token){show(result);await load(edit);}
+});
+
+$('radio-filter').onsubmit=handle(async(_,edit)=>{
+ if(!token || !functionsConfig || !ntripMutationAllowed || !radioFilterSupported)throw Error('Filtre S3, session et mémoire disponibles requis');
+ const interval=Number($('radio-msm-interval').value);
+ if(!Number.isInteger(interval)||interval<0||interval>86400)throw Error('Cadence MSM entière de 0 à 86400 s');
+ const generation=sessionGeneration;
+ const result=await call('/api/config',{radio:{filter_enabled:$('radio-filter-enabled').checked,msm_enabled:$('radio-msm-mode').value==='pass',msm_interval_s:interval,rtcm_messages:$('radio-filter-messages').value}});
  if(generation===sessionGeneration&&token){show(result);await load(edit);}
 });

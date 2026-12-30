@@ -18,6 +18,27 @@ int main()
   Capabilities relay{false, false, false, 1, "supermini-c3", "relay-ntrip"};
   std::string error, json;
   Settings original = DefaultSettings(base), out;
+  assert(!original.radio_filter_enabled && original.radio_rtcm_messages.empty());
+  assert(!DecodeSettings(
+      R"({"radio":{"filter_enabled":true}})", DefaultSettings(relay), relay, out, error));
+  assert(DecodeSettings(
+      R"({"radio":{"filter_enabled":true,"msm_enabled":true,"msm_interval_s":2,"rtcm_messages":"1005(10),1230"}})",
+      original,
+      base,
+      out,
+      error));
+  assert(out.radio_filter_enabled && out.radio_msm_interval_s == 2 &&
+         out.radio_rtcm_messages == "1005(10),1230");
+  assert(out.publishers[0].rtcm_messages == original.publishers[0].rtcm_messages);
+  assert(EncodeSettings(out, json, true));
+  Settings radio_roundtrip;
+  assert(DecodeSettings(json, original, base, radio_roundtrip, error) &&
+         radio_roundtrip.radio_filter_enabled);
+  assert(!DecodeSettings(R"({"radio":{"msm_interval_s":86401}})", original, base, out, error));
+  assert(!DecodeSettings(
+      R"json({"radio":{"rtcm_messages":"1077(2),1087(3)"}})json", original, base, out, error));
+  assert(DecodeSettings(R"({"radio":{"enabled":false}})", original, base, out, error) &&
+         !out.radio_filter_enabled);
   assert(FindNtripEndpoint(original, base, "upstream") == &original.upstream);
   for (unsigned slot = 0; slot < 5; ++slot)
     assert(FindNtripEndpoint(original, base, std::to_string(slot)) ==

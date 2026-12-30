@@ -317,6 +317,18 @@ bool ValidateSettings(const Settings& s, const Capabilities& c, std::string& err
   if (!Text(s.caster_mountpoint, 128, false) || !Text(s.caster_user, 128) ||
       !Text(s.caster_password, 128) || s.caster_user.empty() != s.caster_password.empty())
     return fail("invalid caster credentials");
+  RtcmRules radio_filter;
+  if (!radio_filter.Configure(s.radio_rtcm_messages, error))
+    return false;
+  if (s.radio_msm_interval_s > 86400)
+    return fail("MSM group interval exceeds 86400 seconds");
+  if (s.radio_filter_enabled && c.board != "waveshare-s3-eth")
+    return fail("Radio filtering requires the supported S3 gateway with PSRAM");
+  if (!radio_filter.Unrestricted())
+    for (unsigned family = 107; family <= 113; ++family)
+      for (unsigned variant = 1; variant <= 7; ++variant)
+        if (radio_filter.Selects(family * 10 + variant))
+          return fail("MSM types require the common MSM group policy, not individual rules");
   if (s.radio_channel < 1 || s.radio_channel > 11 || !Text(s.radio_peer, 17, false))
     return fail("invalid fixed radio settings");
   if (s.radio_enabled || !s.radio_key.empty())
@@ -510,9 +522,21 @@ bool DecodeSettings(std::string_view json,
   if (auto* node = r.Get("radio"))
   {
     Reader a{node, error};
-    if (!a.Keys({"enabled", "channel", "peer", "key", "key_set"}))
+    if (!a.Keys({"enabled",
+                 "channel",
+                 "peer",
+                 "key",
+                 "key_set",
+                 "rtcm_messages",
+                 "filter_enabled",
+                 "msm_enabled",
+                 "msm_interval_s"}))
       return false;
     a.Bool("enabled", s.radio_enabled);
+    a.String("rtcm_messages", s.radio_rtcm_messages, 512);
+    a.Bool("filter_enabled", s.radio_filter_enabled);
+    a.Bool("msm_enabled", s.radio_msm_enabled);
+    a.Integer("msm_interval_s", s.radio_msm_interval_s, 0, 86400);
     a.Integer("channel", s.radio_channel, 1, 11);
     a.String("peer", s.radio_peer, 17);
     a.String("key", s.radio_key, 32);
@@ -623,6 +647,15 @@ bool EncodeSettings(const Settings& s, std::string& output, const bool secrets)
   }
   auto* a = b.Object(n, "radio");
   b.Bool(a, "enabled", s.radio_enabled);
+  if (s.radio_filter_enabled || !s.radio_msm_enabled || s.radio_msm_interval_s ||
+      !s.radio_rtcm_messages.empty())
+  {
+    b.Bool(a, "filter_enabled", s.radio_filter_enabled);
+    b.Bool(a, "msm_enabled", s.radio_msm_enabled);
+    b.Number(a, "msm_interval_s", s.radio_msm_interval_s);
+  }
+  if (!s.radio_rtcm_messages.empty())
+    b.String(a, "rtcm_messages", s.radio_rtcm_messages);
   b.Number(a, "channel", s.radio_channel);
   b.String(a, "peer", s.radio_peer);
   if (secrets)

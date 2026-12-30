@@ -45,7 +45,7 @@ independent checklist items or newly claimed evidence.
 
 | Exercise | Status | Scope and acceptance |
 | --- | --- | --- |
-| ESP-01 | IMPLEMENTED | Locally qualified fresh-install P0: three erased HTTPS installations, nine electrical boots, HTTP hardware, real Web Serial preserving update and automatic reboot. Original credentials/TLS/settings restored and operator login confirmed. Review, commit and hosted CI of the completion patch remain before integration. |
+| ESP-01 | IMPLEMENTED | Locally qualified fresh-install P0: three erased HTTPS installations, nine electrical boots, HTTP hardware, real Web Serial preserving update and automatic reboot. Original credentials/TLS/settings restored and operator login confirmed. Source changes are integrated in main through PR #61; the recorded physical qualification keeps its original firmware scope. |
 | ESP-02 | OPEN | Move dispersed technical reports into Journals; retain summaries and controls on dedicated pages. Filter, copy individual/all, export TXT/JSON/CSV and sanitized support bundles. Use bounded records, timestamps and loss counters. Preserve/test existing ESP32 and verified-F9P restart buttons; add reset causes and safe reconnect, address slow KDF without weakening credentials. Add official F9P firmware/documentation and u-center links to Web Flasher, warning about exact hardware compatibility; no proprietary binary hosting or receiver flashing. |
 | ESP-03 | OPEN | Reuse common parser/session accounting for observed GNSS message types, counts, frequencies, freshness, bytes/s RX/TX, valid/invalid/unsupported frames and RTCM ingress/egress. Distinguish identification timeout, unknown model and mismatch. Bounded snapshots, no second parser; test on F9P and available Unicore, project to WebUI and portable consumers. |
 | ESP-04 | OPEN | Transparent UART UDP/TCP RX/TX and read-only modes, bounded queues, exclusive authenticated time-limited maintenance, no exposed unauthenticated writes, preserve single physical owner and invalidate stale state after mutations. Test loss/reconnect and vendor tools. Investigate USB Host/CDC and board/VBUS/console coexistence; implement only on qualified hardware. |
@@ -220,11 +220,13 @@ branch, or completion of any GNSS/RTK hardware gate. See
 [publication policy](docs/flasher/README.md).
 
 ESP32 single-login WebUI and independent per-publisher RTCM interval filters are
-validated in software on a dedicated branch, including authenticated on-demand
+integrated in main and validated in software, including authenticated on-demand
 NTRIP password visibility. Physical S3 memory/latency and reboot
 qualification, plus rover-to-S3 GGA transport for NEAR, remain open. See the
 [local qualification report](docs/analysis/ESP32_WEBUI_SESSION_NTRIP.md). No release metric changes.
-Active ESP-NOW exposed an HTTPS task-allocation failure on S3; radio is temporarily
+The independent ESP-NOW filter is **PARTIAL / HARDWARE_REQUIRED**, with software implemented locally on `feat/espnow-rtcm-filter`: explicit linked MSM groups with one cadence, independent non-MSM rules, bounded PSRAM and separate counters. [Contract and software evidence](embedded/esp32/ESPNOW_RTCM_FILTER.md). The [bounded A–E field matrix](embedded/esp32/ESPNOW_RTCM_FILTER_FIELD_20261230.md) passes for S3 NTRIP relay → existing C3 USB, including exact-byte linked groups, independent metadata and reboot persistence. Other physical scopes remain HARDWARE_REQUIRED; no release or historical memory criterion is closed.
+Local integration closeout preserves the A–E limits and existing completion metrics. Implementation is committed locally; push awaits approval. The old bench Undo has a software-tested no-value-change checkpoint procedure, but neutralization on the S3 is unconfirmed; see the filter contract.
+Historically, active ESP-NOW exposed an HTTPS task-allocation failure on S3; radio was temporarily
 disabled with pairing retained. The [PSRAM queue repair](docs/analysis/ESP32_RADIO_HTTPS_COEXISTENCE.md)
 restores HTTPS startup, but the active-radio 32 KiB block criterion failed under requests.
 The [explicit HTTP S3 experiment](docs/analysis/ESP32_HTTP_ADMIN_EXPERIMENT.md) has a physical

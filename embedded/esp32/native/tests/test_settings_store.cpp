@@ -148,4 +148,26 @@ int main()
   assert(legacy_boot.Load(legacy_settings, error));
   for (const auto& publisher : legacy_settings.publishers)
     assert(publisher.rtcm_messages.empty());
+  Memory radio_memory;
+  auto radio_caps = caps;
+  radio_caps.board = "waveshare-s3-eth";
+  SettingsStore radio_store(radio_memory, radio_caps);
+  Settings radio_settings;
+  assert(radio_store.Load(radio_settings, error));
+  radio_settings.radio_filter_enabled = true;
+  radio_settings.radio_msm_interval_s = 3;
+  radio_settings.radio_rtcm_messages = "1006(10),1230";
+  assert(radio_store.Save(radio_settings, error));
+  SettingsStore radio_boot(radio_memory, radio_caps);
+  Settings restored_radio;
+  assert(radio_boot.Load(restored_radio, error));
+  assert(restored_radio.radio_filter_enabled && restored_radio.radio_msm_interval_s == 3 &&
+         restored_radio.radio_rtcm_messages == radio_settings.radio_rtcm_messages);
+  restored_radio.radio_filter_enabled = false;
+  assert(radio_boot.Save(restored_radio, error));
+  Settings previous_radio;
+  std::uint64_t previous_radio_generation;
+  assert(radio_boot.Previous(
+      radio_boot.generation(), previous_radio, previous_radio_generation, error));
+  assert(previous_radio.radio_filter_enabled && previous_radio.radio_msm_interval_s == 3);
 }

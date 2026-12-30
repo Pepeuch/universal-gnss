@@ -77,7 +77,7 @@ int main(int argc, char** argv)
   if (mode == "interrupted")
     records["gnss_dirty"] = {1};
   ug::embedded::Capabilities caps{true, true, false, 5, "test-s3", "gateway"};
-  if (mode == "portable")
+  if (mode == "portable" || mode == "undo-neutralize")
     caps.board = "waveshare-s3-eth";
   std::string error;
   const bool expected = !open_fail && !read_fail && mode != "corrupt";
@@ -128,6 +128,47 @@ int main(int argc, char** argv)
              ReceiverJournalBlocked());
       return 0;
     }
+    if (mode == "undo-neutralize")
+    {
+      using namespace ug::embedded;
+      // A temporary bench route is the previous generation, not user state to restore.
+      assert(PatchConfiguration(
+          R"({"input":"ntrip","upstream":{"enabled":true,"endpoint":{"host":"proxy.fixture.test","port":2101,"mountpoint":"BENCH","username":"bench-fixture","password":"bench-fixture"}},"radio":{"filter_enabled":true,"msm_interval_s":2}})",
+          error));
+      assert(PatchConfiguration(
+          R"({"upstream":{"endpoint":{"host":"caster.fixture.test","mountpoint":"BASE","username":"operator-fixture","password":"operator-fixture"}},"radio":{"filter_enabled":false,"msm_interval_s":0,"enabled":true,"peer":"02:00:00:00:00:02","key":"0123456789abcdef0123456789abcdef","channel":1}})",
+          error));
+      assert(BeginReceiverJournal());
+      const auto immutable = Configuration();
+      const auto before_records = records;
+      const auto before_history = ConfigurationBanks();
+      std::string before_json, after_json;
+      assert(EncodeSettings(*immutable, before_json, true));  // Include secret preservation.
+      assert(PatchConfiguration("{}", error));
+      assert(EncodeSettings(*Configuration(), after_json, true) && after_json == before_json);
+      assert(Configuration()->revision == immutable->revision + 1);
+      assert(immutable->upstream.host == "caster.fixture.test" && ReceiverJournalBlocked());
+      const auto after_history = ConfigurationBanks();
+      assert(after_history.generation == before_history.generation + 1 &&
+             after_history.previous_available &&
+             after_history.previous_generation == before_history.generation);
+      unsigned changed = 0;
+      for (const auto& pair : before_records)
+        if (records.at(pair.first) != pair.second)
+        {
+          assert(pair.first == "cfg0" || pair.first == "cfg1");
+          ++changed;
+        }
+      assert(changed == 1);  // No journal, identity or unrelated record is rewritten.
+      assert(records.at("gnss_dirty") == std::vector<std::uint8_t>{1});
+      const auto request =
+          std::string(R"({"confirm":"ROLLBACK_CONFIGURATION","expected_generation":")") +
+          std::to_string(after_history.generation) + R"("})";
+      assert(RollbackConfiguration(request, error));
+      assert(EncodeSettings(*Configuration(), after_json, true) && after_json == before_json);
+      assert(Configuration()->upstream.host != "proxy.fixture.test" && ReceiverJournalBlocked());
+      return 0;
+    }
     if (mode == "publisher-rejection")
     {
       using namespace ug::embedded;
@@ -136,8 +177,8 @@ int main(int argc, char** argv)
           error));
       const auto before = Configuration();
       const auto before_records = records;
-      assert(!PatchConfiguration(
-          R"({"publishers":[{"slot":0,"endpoint":{"mountpoint":""}}]})", error));
+      assert(!PatchConfiguration(R"({"publishers":[{"slot":0,"endpoint":{"mountpoint":""}}]})",
+                                 error));
       assert(Configuration() == before && records == before_records);
       assert(Configuration()->publishers[0].enabled &&
              Configuration()->publishers[0].endpoint.mountpoint == "RTCM");
