@@ -396,6 +396,28 @@ int main(int argc, char** argv)
     }
     uint8_t bytes[8];
     frame(bytes);
+    _Static_assert(ESPNOW_RTCM_PACKET_SIZE == 220 && ESPNOW_RTCM_PACKET_SIZE <= 250,
+                   "Keep the existing radio packet format");
+    if (!strcmp(argv[1], "nominal"))
+    {
+      espnow_rtcm_batch_frame_t batch[2] = {{bytes, sizeof(bytes), clock_ms - 3},
+                                            {bytes, sizeof(bytes), clock_ms - 1}};
+      assert(espnow_rtcm_send_batch_at(batch, 2) == ESP_OK);
+      assert(s_queue.count == 2);
+      assert(queue_pop() && s_message.stamp_ms == clock_ms - 3);
+      assert(!memcmp(s_message.bytes, bytes, sizeof(bytes)));
+      assert(queue_pop() && s_message.stamp_ms == clock_ms - 1);
+      assert(!memcmp(s_message.bytes, bytes, sizeof(bytes)));
+      assert(s_queue.count == 0);
+      batch[1].receipt_ms = clock_ms - 1001;
+      assert(espnow_rtcm_send_batch_at(batch, 2) == ESP_ERR_INVALID_ARG && !s_queue.count);
+      batch[1].receipt_ms = clock_ms;
+      for (unsigned i = 0; i < ESPNOW_RTCM_QUEUE_DEPTH - 1; ++i)
+        assert(espnow_rtcm_send_frame_at(bytes, sizeof(bytes), clock_ms) == ESP_OK);
+      assert(espnow_rtcm_send_batch_at(batch, 2) == ESP_ERR_NO_MEM);
+      assert(s_queue.count == ESPNOW_RTCM_QUEUE_DEPTH - 1);  // No partial chain admitted.
+      espnow_rtcm_invalidate_pending();
+    }
     assert(espnow_rtcm_send_frame_at(bytes, 8, clock_ms - 1001) == ESP_ERR_INVALID_ARG);
     for (unsigned i = 0; i < ESPNOW_RTCM_QUEUE_DEPTH; ++i)
       assert(espnow_rtcm_send_frame_at(bytes, 8, clock_ms) == ESP_OK);

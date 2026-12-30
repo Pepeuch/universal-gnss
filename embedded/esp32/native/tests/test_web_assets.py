@@ -12,6 +12,43 @@ ASSETS = Path(__file__).resolve().parents[2] / 'components/ug_web/assets'
 
 
 class WebAssets(unittest.TestCase):
+    def test_c3_keeps_function_editor_without_radio_filter(self):
+        vm = self.make_vm(gnss=False, passwords=False)
+        self.login(vm)
+        vm.eval("selectTab('network')")
+        self.drain(vm)
+        self.assertTrue(vm.eval("elements['radio-filter'].hidden"))
+        vm.eval("elements.functions.onsubmit();")
+        self.drain(vm)
+        self.assertEqual(vm.eval("calls.filter(c=>c.path==='/api/config'&&c.options.method==='POST').length"), 1)
+        vm.eval("elements['radio-filter'].onsubmit();")
+        self.drain(vm)
+        self.assertEqual(vm.eval("calls.filter(c=>c.path==='/api/config'&&c.options.method==='POST').length"), 1)
+
+    def test_radio_filter_has_explicit_msm_group_and_independent_metadata(self):
+        vm = self.make_vm()
+        self.login(vm)
+        vm.eval("selectTab('network')")
+        self.drain(vm)
+        vm.eval("elements['radio-filter-enabled'].checked=true;elements['radio-msm-mode'].value='pass';elements['radio-msm-interval'].value='2';elements['radio-filter-messages'].value='1006(10),1230';elements['radio-filter'].onsubmit();")
+        self.drain(vm)
+        patch = json.loads(vm.eval("calls.filter(c=>c.path==='/api/config'&&c.options.method==='POST').pop().options.body"))
+        self.assertEqual(patch, {'radio': {'filter_enabled': True, 'msm_enabled': True,
+                                         'msm_interval_s': 2, 'rtcm_messages': '1006(10),1230'}})
+        self.assertFalse(vm.eval("calls.some(c=>c.path.startsWith('/api/radio/pairing/'))"))
+        vm.eval("renderStatus({espnow:{filter:{configured_enabled:true,applied_enabled:true,configured_msm_enabled:true,applied_msm_enabled:true,configured_msm_interval_s:2,applied_msm_interval_s:2,last_chain_types:2**6+2**13+2**20+2**41}}})")
+        text = vm.eval("elements['radio-filter-state'].textContent")
+        self.assertIn('1077 + 1087 + 1097 + 1127', text)
+        self.assertIn('cadence commune 2 s', text)
+        html = (ASSETS / 'index.html').read_text()
+        self.assertIn('Groupes d’observations MSM liés', html)
+        self.assertIn('Autres types RTCM : règles indépendantes', html)
+        self.assertIn('Les identifiants MSM sont refusés ici', html)
+        posts = vm.eval('calls.length')
+        vm.eval("elements['radio-msm-interval'].value='1.5';elements['radio-filter'].onsubmit();")
+        self.drain(vm)
+        self.assertEqual(vm.eval('calls.length'), posts)
+
     def make_vm(self, gnss=True, passwords=True):
         vm = quickjs.Context()
         vm.set_memory_limit(8 * 1024 * 1024)
@@ -76,7 +113,7 @@ class WebAssets(unittest.TestCase):
             if (hold_events && path === '/api/diagnostics/events') return new Promise(resolve => {
               release_events = () => resolve({ok:true,headers:{get:()=> 'application/json'},text:async()=>'{"events":[{"private":"old-session"}]}'});
             });
-            const payload = path === '/api/gnss/status' ? {present:true,model:'ZED-F9P',model_verified:true,fix_valid:true,position_stale:false,fix_type:4} : path === '/api/ntrip/runtime' ? {configuration_revision:'7',upstream:{sample_current:false,active:false}} : path === '/api/diagnostics/events' ? {scope:'volatile_service_events_this_boot',events:[{sequence:'3',service:'rtcm_router',kind:'watchdog',error:7}]} : path === '/api/resources' ? {pressure,satellites_allowed:pressure === 'normal',web_mutations_allowed:pressure !== 'critical'} : path === '/api/config/history' ? {generation:'3',previous_generation:'2',previous_available:true,writable:true} : path === '/api/gnss/capabilities' ? {model:'ZED-F9P',model_verified:true,fixed:true,survey_in:true,time_optimization:false,telemetry:true,disable_base:true} : path === '/api/gnss/satellites' ? {available:true,source:'NMEA-GSV',stale:false,satellites:[{svid:2,cn0:45.5}]} : path === '/api/capabilities' ? {password_authentication:hasPasswordLogin,gnss:hasGnss,gnss_allowed_pins:hasGnss?[17,18]:[],publishers:1} : path === '/api/config' ?
+            const payload = path === '/api/gnss/status' ? {present:true,model:'ZED-F9P',model_verified:true,fix_valid:true,position_stale:false,fix_type:4} : path === '/api/ntrip/runtime' ? {configuration_revision:'7',upstream:{sample_current:false,active:false}} : path === '/api/diagnostics/events' ? {scope:'volatile_service_events_this_boot',events:[{sequence:'3',service:'rtcm_router',kind:'watchdog',error:7}]} : path === '/api/resources' ? {pressure,satellites_allowed:pressure === 'normal',web_mutations_allowed:pressure !== 'critical'} : path === '/api/config/history' ? {generation:'3',previous_generation:'2',previous_available:true,writable:true} : path === '/api/gnss/capabilities' ? {model:'ZED-F9P',model_verified:true,fixed:true,survey_in:true,time_optimization:false,telemetry:true,disable_base:true} : path === '/api/gnss/satellites' ? {available:true,source:'NMEA-GSV',stale:false,satellites:[{svid:2,cn0:45.5}]} : path === '/api/capabilities' ? {password_authentication:hasPasswordLogin,radio_filter:hasGnss,gnss:hasGnss,gnss_allowed_pins:hasGnss?[17,18]:[],publishers:1} : path === '/api/config' ?
               {schema:1,input:'ntrip',gnss:{enabled:false,tx_pin:-1,rx_pin:-1,baud:115200,model:'auto'},upstream:{enabled:false,endpoint:{host:'caster.test',port:2101,mountpoint:'IN',username:'reader',password_set:true,tls:true,ca_file:'nvs://ug_tls/ca',send_gga:false,gga_interval_s:5}},publishers:[{slot:0,enabled:false,endpoint:{host:'output.test',port:2101,mountpoint:'OUT',password_set:true}}]} : {};
             return {ok:true,status:200,headers:{get:()=> 'application/json'},text:async()=>JSON.stringify(payload)};
           };

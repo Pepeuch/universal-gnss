@@ -24,6 +24,15 @@ esp_err_t espnow_rtcm_send_frame(const uint8_t* frame, size_t len);
 /* IDF monotonic receipt in wrapping milliseconds; queueing does not renew freshness. */
 esp_err_t espnow_rtcm_send_frame_at(const uint8_t* frame, size_t len, uint32_t receipt_ms);
 
+/* Atomic whole-group admission to the EXISTING bounded mailbox, never RF delivery. */
+typedef struct
+{
+  const uint8_t* bytes;
+  size_t size;
+  uint32_t receipt_ms;
+} espnow_rtcm_batch_frame_t;
+esp_err_t espnow_rtcm_send_batch_at(const espnow_rtcm_batch_frame_t*, size_t count);
+
 /* Invalidate pending transmissions; does not clear late-callback quarantine. */
 void espnow_rtcm_invalidate_pending(void);
 

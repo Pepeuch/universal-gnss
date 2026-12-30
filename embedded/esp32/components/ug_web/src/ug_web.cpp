@@ -323,6 +323,37 @@ esp_err_t Status(httpd_req_t* req)
   cJSON_AddNumberToObject(r, "tx_frames", radio.tx_frames);
   cJSON_AddNumberToObject(r, "mac_ack_packets", radio.tx_packets_acknowledged);
   cJSON_AddNumberToObject(r, "tx_failures", radio.tx_failures);
+  const auto filter = RadioFilterStats();
+  auto* filter_json = cJSON_AddObjectToObject(r, "filter");
+  if (!filter_json)
+    return Fail(req, "503 Service Unavailable", "filter diagnostic memory unavailable");
+  cJSON_AddBoolToObject(filter_json, "configured_enabled", config->radio_filter_enabled);
+  cJSON_AddBoolToObject(filter_json, "applied_enabled", filter.policy.enabled);
+  cJSON_AddBoolToObject(filter_json, "configured_msm_enabled", config->radio_msm_enabled);
+  cJSON_AddNumberToObject(filter_json, "configured_msm_interval_s", config->radio_msm_interval_s);
+  cJSON_AddBoolToObject(filter_json, "applied_msm_enabled", filter.policy.msm_enabled);
+  cJSON_AddNumberToObject(filter_json, "applied_msm_interval_s", filter.policy.msm_interval_s);
+  cJSON_AddNumberToObject(filter_json, "applied_revision", filter.policy.revision);
+  cJSON_AddNumberToObject(filter_json, "psram_bytes", filter.psram_bytes);
+  cJSON_AddNumberToObject(filter_json, "psram_bound_bytes", 12288);
+  cJSON_AddNumberToObject(filter_json, "capacity_frames", RadioRtcmFilter::kCapacity);
+  cJSON_AddNumberToObject(filter_json, "retention_ms", RadioRtcmFilter::kRetentionNs / 1000000);
+  cJSON_AddBoolToObject(filter_json, "allocation_failed", filter.allocation_failed);
+#define UG_FILTER_COUNT(name) cJSON_AddNumberToObject(filter_json, #name, filter.policy.name)
+  UG_FILTER_COUNT(filtered_type);
+  UG_FILTER_COUNT(filtered_interval);
+  UG_FILTER_COUNT(filtered_msm);
+  UG_FILTER_COUNT(incomplete);
+  UG_FILTER_COUNT(incoherent);
+  UG_FILTER_COUNT(overflow);
+  UG_FILTER_COUNT(invalid);
+  UG_FILTER_COUNT(admission_failed);
+  UG_FILTER_COUNT(admitted);
+  UG_FILTER_COUNT(invalidated);
+  UG_FILTER_COUNT(held);
+  UG_FILTER_COUNT(peak);
+  UG_FILTER_COUNT(last_chain_types);
+#undef UG_FILTER_COUNT
 #if CONFIG_IDF_TARGET_ESP32S3
   espnow_rtcm_queue_diagnostics_t queue{};
   espnow_rtcm_get_queue_diagnostics(&queue);
@@ -379,8 +410,10 @@ esp_err_t CapabilitiesReply(httpd_req_t* req)
   cJSON_AddStringToObject(root.get(), "web_transport", WebTransportName());
 #if CONFIG_IDF_TARGET_ESP32S3
   cJSON_AddBoolToObject(root.get(), "password_authentication", true);
+  cJSON_AddBoolToObject(root.get(), "radio_filter", true);
 #else
   cJSON_AddBoolToObject(root.get(), "password_authentication", false);
+  cJSON_AddBoolToObject(root.get(), "radio_filter", false);
 #endif
   cJSON_AddBoolToObject(root.get(), "gnss", caps.local_gnss);
   cJSON_AddBoolToObject(root.get(), "caster", caps.caster);

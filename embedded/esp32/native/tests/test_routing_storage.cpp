@@ -229,6 +229,44 @@ int main(int argc, char** argv)
 {
   using namespace ug::embedded;
   const std::string scenario = argc > 1 ? argv[1] : "normal";
+#if CONFIG_IDF_TARGET_ESP32S3
+  if (scenario.rfind("radio-filter", 0) == 0)
+  {
+    Gateway::Frame value;
+    const auto bytes = MakeFrame();
+    value.size = bytes.size();
+    std::copy(bytes.begin(), bytes.end(), value.bytes.begin());
+    value.receipt_ns = now_us * 1000;
+    unsigned sent = 0;
+    auto output = [](const Gateway::Frame* frames, std::size_t count, void* context) {
+      assert(count == 1 && frames[0].size == 38);
+      ++*static_cast<unsigned*>(context);
+      return true;
+    };
+    assert(FilterRadioFrame(value, false, true, 0, "", 1, output, &sent));
+    assert(!allocations && sent == 1);  // Old installations allocate no filter payload.
+    refuse_memory = scenario == "radio-filter-oom";
+    wrong_region = scenario == "radio-filter-wrong-region";
+    const auto before = cpp_allocations;
+    const bool ready = FilterRadioFrame(value, true, true, 2, "", 2, output, &sent);
+    assert(ready == (!refuse_memory && !wrong_region));
+    assert(allocations == 1 && allocated_bytes == sizeof(RadioRtcmFilter));
+    refuse_memory = wrong_region = false;
+    for (unsigned i = 0; i < 1000; ++i)
+      assert(FilterRadioFrame(value, true, true, 2, "", 2, output, &sent) == ready);
+    assert(allocations == 1 && cpp_allocations == before);
+    const auto snapshot = RadioFilterStats();
+    assert(snapshot.allocation_failed == !ready);
+    assert(snapshot.psram_bytes == (ready ? sizeof(RadioRtcmFilter) : 0));
+    if (ready)
+    {
+      auto* filter = ug::embedded::radio_filter.Get();
+      filter->~RadioRtcmFilter();
+      heap_caps_free(filter);
+    }
+    return 0;
+  }
+#endif
   refuse_memory = scenario == "no-memory";
   wrong_region = scenario == "wrong-region";
   refuse_queue = scenario == "queue-failure";

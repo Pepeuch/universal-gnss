@@ -13,8 +13,14 @@ class RtcmRules
 public:
   static constexpr unsigned kMaxRules = 32;
   bool Configure(std::string_view text, std::string& error);
+  bool Selects(std::uint16_t type) const;
+  bool Unrestricted() const
+  {
+    return count_ == 0;
+  }
   bool Allows(std::uint16_t type, std::int64_t now_ns) const;
   void Sent(std::uint16_t type, std::int64_t now_ns);
+  void ResetHistory();
 
 private:
   struct Rule
